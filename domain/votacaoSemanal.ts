@@ -1,3 +1,4 @@
+import { error } from "node:console";
 import { buscarFilmesId, TmdbMovie } from "../main.ts";
 export class Voto {
   constructor(
@@ -12,14 +13,23 @@ export class Vencedor {
 }
 
 export class VotacaoSemanal {
-  private idFilmesIndicados: TmdbMovie[] = []
+  private filmesIndicados: TmdbMovie[] = []
   private urna: Voto[] = []
+  private aberta: number = 1
 
   constructor (
     public readonly id: number | null
   ) {}
 
+  adicionarIndicados(filme: TmdbMovie){
+    this.filmesIndicados.push(filme)
+  }
+
   registrarVoto(novoVoto: Voto) {
+    if(!this.estaAberta()) {
+      throw new Error("Votação encerrada");
+      
+    }
     if (this.urna.some(n => n.userId === novoVoto.userId )){
       throw new Error("Usuario já votou");
     }
@@ -40,9 +50,20 @@ export class VotacaoSemanal {
     }
     return buscarFilmesId(vencedor.idFilme)
   }
+
+  estaAberta() : boolean {
+    return (this.aberta) ? true : false
+  }
   
   async encerrar(){
     const filme = await this.filmeVencedor()
-    console.log(`Votacao encerrada e o filme ganhador é ${filme[0]?.titulo ?? "nenhum filme"}`)
+    console.log(`Votacao encerrada e o filme ganhador é ${filme.title ?? "nenhum filme"}`)
+    this.aberta = 0
+  }
+
+  listarIndicados(){
+    for(const f of this.filmesIndicados){
+      console.log(`${f.id}: ${f.title} → ${f.poster_path ?? "sem poster"}`);
+    }
   }
 }
