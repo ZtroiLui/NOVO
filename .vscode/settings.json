@@ -1,3 +1,5 @@
 {
-  "deno.enable": true
+  "deno.enable": true,
+  "deno.path": "./node_modules/deno/deno.exe",
+  "deno.suggest.autoImports": true
 }

@@ -1,20 +1,22 @@
-
-class Voto {
-  userId: number;
-  filme: TmdbMovie;
+import { buscarFilmesId, TmdbMovie } from "../main.ts";
+export class Voto {
+  constructor(
+    public readonly userId: number,
+    public readonly filme: TmdbMovie
+  ){}
 }
 
-class Vencedor {
-  idFilme: number | string = null;
+export class Vencedor {
+  idFilme: number = -1;
   nVotos: number = -1;
 }
 
-class VotacaoSemanal {
+export class VotacaoSemanal {
   private idFilmesIndicados: TmdbMovie[] = []
   private urna: Voto[] = []
 
   constructor (
-    public readonly id: string,
+    public readonly id: number | null
   ) {}
 
   registrarVoto(novoVoto: Voto) {
@@ -24,20 +26,23 @@ class VotacaoSemanal {
     this.urna.push(novoVoto)
   }
 
-  async filmeVencedor() {
-    const resultado: number[] = []
+  filmeVencedor() {
     const apuracao = new Map<number, number>()
-    for(const voto of urna) {
+    for(const voto of this.urna) {
       apuracao.set(voto.filme.id, (apuracao.get(voto.filme.id) ?? 0) + 1)
     }
-    let vencedor = new Vencedor
+    const vencedor = new Vencedor
     for(const [idFilme, nVotos] of apuracao){
       if (nVotos > vencedor.nVotos) {
         vencedor.idFilme = idFilme
         vencedor.nVotos = nVotos
       }
     }
-    const filmeVencedor = new TmdbMovie
-    return filmeVencedor = buscarFilmeId(vencedor.idFilme)
+    return buscarFilmesId(vencedor.idFilme)
+  }
+  
+  async encerrar(){
+    const filme = await this.filmeVencedor()
+    console.log(`Votacao encerrada e o filme ganhador é ${filme[0]?.titulo ?? "nenhum filme"}`)
   }
 }

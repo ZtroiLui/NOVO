@@ -1,3 +1,6 @@
+import { Usuario } from "./domain/usuario.ts";
+import { VotacaoSemanal } from "./domain/votacaoSemanal.ts";
+
 const BASE_URL = "https://api.themoviedb.org/3";
 const IMAGE_URL = "https://image.tmdb.org/t/p/w500";
 
@@ -7,17 +10,17 @@ if (!TMDB_TOKEN) {
   throw new Error("Defina TMDB_TOKEN no arquivo .env");
 }
 
-interface TmdbMovie {
+export interface TmdbMovie {
   id: number;
   title: string;
   poster_path: string | null;
 }
 
-interface TmdbSearchResponse {
+export interface TmdbSearchResponse {
   results: TmdbMovie[];
 }
 
-async function buscarFilmes(nome: string) {
+export async function buscarFilmes(nome: string) {
   const url = `${BASE_URL}/search/movie?query=${encodeURIComponent(nome)}&language=pt-BR`;
 
   const resposta = await fetch(url, {
@@ -40,7 +43,7 @@ async function buscarFilmes(nome: string) {
   }));
 }
 
-async function buscarFilmesId(id: string) {
+export async function buscarFilmesId(id: number) {
   const url = `${BASE_URL}/${id}&language=pt-BR`;
 
   const resposta = await fetch(url, {
@@ -64,26 +67,53 @@ async function buscarFilmesId(id: string) {
   }));
 }
 let run = 1
+let nVotacaoFeitas = 0
+const user = new Usuario
 while (run == 1) {
   console.log("Opcoes =========")
   console.log(" 1. Buscar um filme")
   console.log(" 2. Indicar filme")
   console.log(" 3. Votar em um filme")
-  console.log(" 4. Logar Usuario")
-  console.log(" 5. Sair Usuario")
-  let key = Number(prompt("Selecione: "))
+  console.log(" 4. Criar uma votacao")
+  console.log(" 5. Encerrar a votacao")
+  console.log(" 6. Logar Usuario")
+  console.log(" 7. Sair Usuario")
+  const key = Number(prompt("Selecione: "))
   switch (key) {
-    case 1:
+    case 1: {
       let nome = prompt("Qual nome do filme?")
       if (nome != null){
         const resultado = await buscarFilmes(nome)
         for (const f of resultado) {
-          console.log(`${f.titulo} → ${f.poster ?? "sem poster"}`);
+          console.log(`${f.id}: ${f.titulo} → ${f.poster ?? "sem poster"}`);
         }
       } 
+    }
       break;
-    case 4:
-      let userId = Number(prompt("Qual seu userId? "))
+    case 2: {
+      let nome = prompt("Qual nome do filme?")
+      if (nome != null){
+        const resultado = await buscarFilmes(nome)
+        for (const f of resultado) {
+          console.log(`${f.id}: ${f.titulo} → ${f.poster ?? "sem poster"}`);
+        }
+      } 
+    }
+      break;
+    case 4:{
+      nVotacaoFeitas++
+      let votacaoAtual = new VotacaoSemanal(nVotacaoFeitas)
+
+    }
+      break;
+    case 6:{
+      const userId = Number(prompt("Qual seu userId? "))
+      user.logar(userId)
+    }
+      break;
+    case 7:{
+      user.sair()
+    }
       break;
     default:
 
