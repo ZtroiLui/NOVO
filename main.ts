@@ -97,7 +97,7 @@ while (run == 1) {
         if (votacaoAtual == null) {
           throw new Error("Votação nao existe");
         }
-        if (votacaoAtual.estaAberta()) {
+        if (!votacaoAtual.estaAberta()) {
           throw new Error("Votação encerrada");
         }
         const id = Number(prompt("Qual id do filme voce deseja indicar?"));
@@ -107,10 +107,26 @@ while (run == 1) {
         }
       }
       break;
+      case 3: {
+        votacaoAtual?.listarIndicados()
+        const idFilmeEscolhido = Number(prompt("Em qual filme deseja votar? (Id) "))
+        if(votacaoAtual === null){
+          throw new Error("Votacao nao existe");
+          
+        }
+        const voto = user.gerarVoto(idFilmeEscolhido, votacaoAtual)
+        votacaoAtual.registrarVoto(voto)
+      }
+        break;
     case 4:
       {
         nVotacaoFeitas++;
         votacaoAtual = new VotacaoSemanal(nVotacaoFeitas);
+      }
+      break;
+    case 5:
+      {
+        votacaoAtual?.encerrar()
       }
       break;
     case 6:

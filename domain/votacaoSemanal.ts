@@ -25,6 +25,10 @@ export class VotacaoSemanal {
     this.filmesIndicados.push(filme)
   }
 
+  getFilmeIndicado(id: number){
+    return this.filmesIndicados.find(n => n.id == id)
+  }
+
   registrarVoto(novoVoto: Voto) {
     if(!this.estaAberta()) {
       throw new Error("Votação encerrada");
@@ -48,15 +52,15 @@ export class VotacaoSemanal {
         vencedor.nVotos = nVotos
       }
     }
-    return buscarFilmesId(vencedor.idFilme)
+    return this.getFilmeIndicado(vencedor.idFilme)
   }
 
   estaAberta() : boolean {
     return (this.aberta) ? true : false
   }
   
-  async encerrar(){
-    const filme = await this.filmeVencedor()
+  encerrar(){
+    const filme = this.filmeVencedor()
     console.log(`Votacao encerrada e o filme ganhador é ${filme.title ?? "nenhum filme"}`)
     this.aberta = 0
   }
