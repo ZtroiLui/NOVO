@@ -1,73 +1,202 @@
-import { error } from "node:console";
-import { buscarFilmesId, TmdbMovie } from "../main.ts";
+import { buscarFilmes, TmdbMovie } from "../main.ts";
+import { Usuario } from "./usuario.ts";
+
+type StatusVotacao = "Indicacao" | "Votacao" | "Encerrada";
+
 export class Voto {
   constructor(
     public readonly userId: number,
-    public readonly filme: TmdbMovie
-  ){}
+    public readonly filme: TmdbMovie,
+  ) {}
 }
 
-export class Vencedor {
-  idFilme: number = -1;
+interface registroVotos {
+  estaAtiva(): boolean;
+  desativar(): void;
+  registrarVoto(voto: Voto): void;
+}
+
+class Urna implements registroVotos {
+  private votos: Voto[] = [];
+  private ativa: boolean = true;
+
+  estaAtiva(): boolean {
+    return this.ativa ? true : false;
+  }
+
+  desativar() {
+    this.ativa = false;
+  }
+
+  registrarVoto(novoVoto: Voto) {
+    if (this.votos.some((n) => n.userId === novoVoto.userId)) {
+      throw new Error("Usuario já votou");
+    }
+    this.votos.push(novoVoto);
+  }
+
+  getMaisVotado(): TmdbMovie | null {
+    if (!this.estaAtiva()) {
+      throw new Error("VNao ha mais votado: votacao encerrada");
+    }
+    const apuracao = new Map<TmdbMovie, number>();
+    for (const f of this.votos) {
+      apuracao.set(f.filme, apuracao.get(f.filme) ?? 0);
+    }
+    const maisVotado = new MaisVotado();
+    for (const [filme, nVotos] of apuracao) {
+      if (nVotos > maisVotado.nVotos) {
+        maisVotado.filme = filme;
+        maisVotado.nVotos = nVotos;
+      }
+    }
+    this.desativar();
+    return maisVotado.filme;
+  }
+}
+
+class Indicacao implements registroVotos {
+  private indicados: Voto[] = []
+  private selecionados: TmdbMovie[] = []
+  private ativa: boolean = true
+
+  constructor(private nSelecionados: number) {}
+
+  estaAtiva(): boolean {
+    return this.ativa;
+  }
+
+  desativar(): void {
+    this.ativa = false;
+  }
+
+  registrarVoto(indicado: Voto) {
+    if (this.indicados.some((n) => n.userId === indicado.userId)) {
+      throw new Error("Usuario já indicou");
+    }
+    if (this.indicados.some((n) => n.filme === indicado.filme)) {
+      throw new Error("Filme já indicado");
+    }
+    this.indicados.push(indicado);
+  }
+
+  getSelecionados() {
+    if (!this.estaAtiva()) {
+      throw new Error("Indicacoes encerradas");
+    }
+
+    const selecao = this.indicados
+      .slice(0, this.nSelecionados)
+      .map((voto) => voto.filme);
+
+    this.desativar();
+    this.selecionados = selecao
+  }
+
+  listarIndicados() {
+    if(this.estaAtiva()){
+      throw new Error("Nao e possivel exibir indicados com a indicao em curso");
+    }
+    for(const f of this.selecionados){
+      console.log(` ${f.id}: ${f.title}`)
+    }
+  }
+}
+
+export class MaisVotado {
+  filme: TmdbMovie | null = null;
   nVotos: number = -1;
 }
 
 export class VotacaoSemanal {
-  private filmesIndicados: TmdbMovie[] = []
-  private urna: Voto[] = []
-  private aberta: number = 1
+  private urna: Urna = new Urna();
+  private urnaIndicacao: Indicacao;
+  private status: StatusVotacao = "Indicacao"
+  private aberta: boolean = true;
 
-  constructor (
-    public readonly id: number | null
-  ) {}
-
-  adicionarIndicados(filme: TmdbMovie){
-    this.filmesIndicados.push(filme)
+  constructor(
+    public readonly id: number | null,
+    nIndicados: number,
+  ) {
+    this.urnaIndicacao = new Indicacao(nIndicados);
   }
 
-  getFilmeIndicado(id: number){
-    return this.filmesIndicados.find(n => n.id == id)
+  estaStatusIndicacao() {
+    return (this.status == "Indicacao") ? true : false
+  }
+  estaStatusVotacao() {
+    return (this.status == "Votacao") ? true : false
+  }
+
+  estaAberta(): boolean {
+    return this.aberta ? true : false;
+  }
+
+  fecharVotacao() {
+    if(!this.estaStatusVotacao()) {
+      throw new Error("Nao esta no periodo de Indicacao");
+      
+    }
+    this.aberta = false;
+    this.status = "Encerrada"
+  }
+
+  indicarFilme(indicacao: Voto) {
+    if(!this.estaStatusIndicacao()) {
+      throw new Error("Nao esta no periodo de Indicacao");
+      
+    }
+    this.urnaIndicacao.registrarVoto(indicacao);
+  }
+
+  encerrarIndicacao() {
+    this.urnaIndicacao.desativar()
   }
 
   registrarVoto(novoVoto: Voto) {
-    if(!this.estaAberta()) {
-      throw new Error("Votação encerrada");
-      
+    if (!this.estaAberta()) {
+      throw new Error("Nao é possivel registrar voto: votacao encerrada");
     }
-    if (this.urna.some(n => n.userId === novoVoto.userId )){
-      throw new Error("Usuario já votou");
-    }
-    this.urna.push(novoVoto)
+    this.urna.registrarVoto(novoVoto);
   }
 
-  filmeVencedor() {
-    const apuracao = new Map<number, number>()
-    for(const voto of this.urna) {
-      apuracao.set(voto.filme.id, (apuracao.get(voto.filme.id) ?? 0) + 1)
+  encerrar() {
+    if (!this.estaAberta()) {
+      throw new Error("Votacao ja esta encerrada");
     }
-    const vencedor = new Vencedor
-    for(const [idFilme, nVotos] of apuracao){
-      if (nVotos > vencedor.nVotos) {
-        vencedor.idFilme = idFilme
-        vencedor.nVotos = nVotos
-      }
-    }
-    return this.getFilmeIndicado(vencedor.idFilme)
-  }
-
-  estaAberta() : boolean {
-    return (this.aberta) ? true : false
-  }
-  
-  encerrar(){
-    const filme = this.filmeVencedor()
-    console.log(`Votacao encerrada e o filme ganhador é ${filme.title ?? "nenhum filme"}`)
-    this.aberta = 0
+    const filme = this.urna.getMaisVotado();
+    console.log(
+      `Votacao encerrada e o filme ganhador é ${filme?.title ?? "nenhum filme"}`,
+    );
+    this.fecharVotacao();
   }
 
   listarIndicados(){
-    for(const f of this.filmesIndicados){
-      console.log(`${f.id}: ${f.title} → ${f.poster_path ?? "sem poster"}`);
+    this.urnaIndicacao.listarIndicados()
+  }
+
+}
+
+async function votoUsuario(usuario: Usuario, votacao: VotacaoSemanal) {
+  if(!usuario.estaLogado()) {
+    throw new Error("Usuario nao esta logado");
+    
+  }
+  if(votacao.estaStatusIndicacao()){
+    const pesquisa = prompt("Qual nome do filme: ")
+    if (pesquisa == null) {
+      throw new Error("Nome invalido");
     }
+    const filmeEncontrado = await buscarFilmes(pesquisa);
+    console.log(`${filmeEncontrado.id}: ${filmeEncontrado.title}`);
+    const id = Number(prompt("Qual id do filme voce deseja indicar?"));
+    const filme = filmeEncontrado.id === id ? filmeEncontrado : undefined;
+    if (!filme) {
+      throw new Error("Filme invalido");
+    }
+    const voto = usuario.gerarVoto(filme);
+    votacao.indicarFilme(voto);
+  } else if (votacao.estaStatusVotacao()) {
+
   }
 }

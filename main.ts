@@ -33,13 +33,13 @@ export async function buscarFilmes(nome: string) {
     throw new Error(`Erro TMDB: ${resposta.status}`);
   }
 
-  const dados = (await resposta.json()) as TmdbSearchResponse;
+  const dados = (await resposta.json()) as TmdbMovie;
 
-  return dados.results.map((f) => ({
-    id: f.id,
-    titulo: f.title,
-    poster: f.poster_path ? `${IMAGE_URL}${f.poster_path}` : null,
-  }));
+  return {
+    id: dados.id,
+    title: dados.title,
+    poster_path: dados.poster_path ? `${IMAGE_URL}${dados.poster_path}` : null,
+  };
 }
 
 export async function buscarFilmesId(id: number) {
@@ -83,7 +83,7 @@ while (run == 1) {
   switch (key) {
     case 1:
       {
-        let nome = prompt("Qual nome do filme?");
+        const nome = prompt("Qual nome do filme?");
         if (nome != null) {
           const resultado = await buscarFilmes(nome);
           for (const f of resultado) {

@@ -1,3 +1,4 @@
+import type { TmdbMovie } from "../main.ts";
 import { Voto, type VotacaoSemanal } from "./votacaoSemanal.ts";
 
 export class Usuario {
@@ -9,11 +10,13 @@ export class Usuario {
   logar(id: number){
     this.userId = id
   }
-  gerarVoto(id: number, votacao: VotacaoSemanal): Voto{
+  estaLogado(){
+    return (this.userId != null) ? true : false
+  }
+  gerarVoto(filme: TmdbMovie): Voto{
     if (this.userId === null) {
       throw new Error("Usuario não logado");
     }
-    const filme = votacao.getFilmeIndicado(id)
     if (filme === undefined) {
       throw new Error("Filme indicado não encontrado")
     }
