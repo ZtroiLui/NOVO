@@ -1,5 +1,8 @@
 {
   "tasks": {
     "dev": "deno run --env-file --allow-net --allow-env main.ts"
+  },
+  "compilerOptions": {
+    "strict": true
   }
 }
