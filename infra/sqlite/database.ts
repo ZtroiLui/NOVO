@@ -1,0 +1,43 @@
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+/**
+ * Abre o banco SQLite (arquivo local ou :memory:), ativa chaves estrangeiras
+ * e garante a existência do schema de usuários e sessões.
+ */
+export function abrirBancoSqlite(dbPath: string): DatabaseSync {
+  if (dbPath !== ":memory:") {
+    const dir = dirname(dbPath);
+    if (dir && dir !== ".") {
+      Deno.mkdirSync(dir, { recursive: true });
+    }
+  }
+
+  const db = new DatabaseSync(dbPath);
+  db.exec("PRAGMA foreign_keys = ON;");
+  if (dbPath !== ":memory:") {
+    db.exec("PRAGMA journal_mode = WAL;");
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS usuarios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nome TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      senha_hash TEXT NOT NULL,
+      papel TEXT NOT NULL CHECK (papel IN ('membro', 'organizador')),
+      criado_em TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessoes (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      criada_em TEXT NOT NULL,
+      expira_em TEXT NOT NULL,
+      revogada_em TEXT,
+      FOREIGN KEY (user_id) REFERENCES usuarios(id) ON DELETE CASCADE
+    );
+  `);
+
+  return db;
+}

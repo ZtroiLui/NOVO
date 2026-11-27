@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import type { TmdbMovie } from "../domain/filme.ts";
+import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
+import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
+import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
+import { criarAuthService } from "../services/authService.ts";
+import { criarVotacaoService } from "../services/votacaoService.ts";
+
+function criarAmbienteEmMemoria(duracaoSessaoMs?: number) {
+  const db = abrirBancoSqlite(":memory:");
+  const usuarioRepo = criarUsuarioRepository(db);
+  const sessaoRepo = criarSessaoRepository(db);
+  const authService = criarAuthService({
+    usuarioRepo,
+    sessaoRepo,
+    duracaoSessaoMs,
+  });
+  const votacaoService = criarVotacaoService(authService);
+  return { db, authService, votacaoService };
+}
+
+const FILME_EXEMPLO: TmdbMovie = {
+  id: 550,
+  title: "Clube da Luta",
+  poster_path: "/poster.jpg",
+};
+
+Deno.test("Cadastro exige e-mail institucional @unifesp.br e senha mínima", async () => {
+  const { db, authService } = criarAmbienteEmMemoria();
+  try {
+    await assert.rejects(
+      () =>
+        authService.cadastrarMembro({
+          nome: "Aluno",
+          email: "aluno@gmail.com",
+          senha: "segredo123",
+        }),
+      /unifesp\.br/,
+    );
+
+    await assert.rejects(
+      () =>
+        authService.cadastrarMembro({
+          nome: "Aluno",
+          email: "aluno@unifesp.br",
+          senha: "123",
+        }),
+      /6 caracteres/,
+    );
+
+    const membro = await authService.cadastrarMembro({
+      nome: "  Maria Silva ",
+      email: "MARIA.SILVA@UNIFESP.BR",
+      senha: "segredo123",
+    });
+
+    assert.equal(membro.nome, "Maria Silva");
+    assert.equal(membro.email, "maria.silva@unifesp.br");
+    assert.equal(membro.papel, "membro");
+  } finally {
+    db.close();
+  }
+});
+
+Deno.test("Login gera token opaco válido, rejeita senha errada e revoga no logout", async () => {
+  const { db, authService } = criarAmbienteEmMemoria();
+  try {
+    await authService.cadastrarMembro({
+      nome: "João",
+      email: "joao@unifesp.br",
+      senha: "senhaForte",
+    });
+
+    await assert.rejects(
+      () =>
+        authService.login({
+          email: "joao@unifesp.br",
+          senha: "senhaErrada",
+        }),
+      /inválidos/,
+    );
+
+    const { token, usuario } = await authService.login({
+      email: "joao@unifesp.br",
+      senha: "senhaForte",
+    });
+
+    assert.ok(token.length >= 32);
+    assert.equal(usuario.papel, "membro");
+
+    const autenticado = authService.obterUsuarioAutenticado(token);
+    assert.equal(autenticado.id, usuario.id);
+
+    authService.logout(token);
+    assert.throws(
+      () => authService.obterUsuarioAutenticado(token),
+      /inválida ou expirada/,
+    );
+  } finally {
+    db.close();
+  }
+});
+
+Deno.test("Sessão expirada é rejeitada", async () => {
+  const { db, authService } = criarAmbienteEmMemoria(1000);
+  try {
+    await authService.cadastrarMembro({
+      nome: "Ana",
+      email: "ana@unifesp.br",
+      senha: "senhaForte",
+    });
+
+    const { token } = await authService.login({
+      email: "ana@unifesp.br",
+      senha: "senhaForte",
+    });
+
+    const futuro = new Date(Date.now() + 5000);
+    assert.throws(
+      () => authService.obterUsuarioAutenticado(token, futuro),
+      /inválida ou expirada/,
+    );
+  } finally {
+    db.close();
+  }
+});
+
+Deno.test("Persistência real em arquivo SQLite entre reinícios", async () => {
+  const tempFile = Deno.makeTempFileSync({ suffix: ".db" });
+  try {
+    let tokenSalvo = "";
+
+    {
+      const db1 = abrirBancoSqlite(tempFile);
+      const auth1 = criarAuthService({
+        usuarioRepo: criarUsuarioRepository(db1),
+        sessaoRepo: criarSessaoRepository(db1),
+      });
+
+      await auth1.cadastrarMembro({
+        nome: "Carlos",
+        email: "carlos@unifesp.br",
+        senha: "minhaSenha123",
+      });
+      const login = await auth1.login({
+        email: "carlos@unifesp.br",
+        senha: "minhaSenha123",
+      });
+      tokenSalvo = login.token;
+      db1.close();
+    }
+
+    {
+      const db2 = abrirBancoSqlite(tempFile);
+      const auth2 = criarAuthService({
+        usuarioRepo: criarUsuarioRepository(db2),
+        sessaoRepo: criarSessaoRepository(db2),
+      });
+
+      const usuario = auth2.obterUsuarioAutenticado(tokenSalvo);
+      assert.equal(usuario.email, "carlos@unifesp.br");
+      assert.equal(usuario.papel, "membro");
+      db2.close();
+    }
+  } finally {
+    for (const sufixo of ["", "-wal", "-shm"]) {
+      try {
+        Deno.removeSync(`${tempFile}${sufixo}`);
+      } catch {
+        // ignora se arquivo auxiliar não existir
+      }
+    }
+  }
+});
+
+Deno.test("Separação de papéis: Membro vs Organizador e promoção", async () => {
+  const { db, authService, votacaoService } = criarAmbienteEmMemoria();
+  try {
+    const organizador = await authService.garantirOrganizadorInicial({
+      nome: "Coordenação",
+      email: "coord@unifesp.br",
+      senha: "admin123",
+    });
+    assert.equal(organizador.papel, "organizador");
+
+    await authService.cadastrarMembro({
+      nome: "Bia",
+      email: "bia@unifesp.br",
+      senha: "bia123",
+    });
+
+    const loginOrg = await authService.login({
+      email: "coord@unifesp.br",
+      senha: "admin123",
+    });
+    const loginMembro = await authService.login({
+      email: "bia@unifesp.br",
+      senha: "bia123",
+    });
+
+    // Membro não pode criar votação nem promover
+    assert.throws(
+      () => votacaoService.criarVotacao(loginMembro.token),
+      /Apenas organizadores/,
+    );
+    assert.throws(
+      () =>
+        authService.promoverParaOrganizador(
+          loginMembro.token,
+          "bia@unifesp.br",
+        ),
+      /Apenas organizadores/,
+    );
+
+    // Organizador cria votação
+    const votacao = votacaoService.criarVotacao(loginOrg.token);
+    assert.equal(votacao.estaAberta(), true);
+
+    // Membro e Organizador podem indicar e votar
+    votacaoService.indicarFilme(loginMembro.token, FILME_EXEMPLO);
+    votacaoService.votar(loginMembro.token, FILME_EXEMPLO.id);
+    votacaoService.votar(loginOrg.token, FILME_EXEMPLO.id);
+
+    // Membro não pode encerrar votação
+    assert.throws(
+      () => votacaoService.encerrarVotacao(loginMembro.token),
+      /Apenas organizadores/,
+    );
+
+    // Organizador promove membro e encerra votação
+    const promovida = authService.promoverParaOrganizador(
+      loginOrg.token,
+      "bia@unifesp.br",
+    );
+    assert.equal(promovida.papel, "organizador");
+
+    const vencedor = votacaoService.encerrarVotacao(loginMembro.token);
+    assert.equal(vencedor?.id, FILME_EXEMPLO.id);
+    assert.equal(votacao.estaAberta(), false);
+  } finally {
+    db.close();
+  }
+});
