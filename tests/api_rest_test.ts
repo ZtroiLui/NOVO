@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
-import { criarApp, type TmdbApiProvider } from "../api/app.ts";
+import { criarApp, type TmdbApiProvider } from "../api/_app.ts";
 import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
 import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
 import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";

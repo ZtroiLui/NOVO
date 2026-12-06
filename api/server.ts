@@ -6,7 +6,7 @@ import { criarVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
 import { criarAuthService } from "../services/authService.ts";
 import { criarPortfolioService } from "../services/portfolioService.ts";
 import { criarVotacaoService } from "../services/votacaoService.ts";
-import { criarApp } from "./app.ts";
+import { criarApp } from "./_app.ts";
 
 async function iniciarServidor(): Promise<void> {
   const porta = Number(Deno.env.get("PORT") ?? "3000");

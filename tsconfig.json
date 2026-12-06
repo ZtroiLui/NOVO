@@ -15,7 +15,7 @@
     "infra/crypto/**/*.ts",
     "infra/tmdb/**/*.ts",
     "infra/prisma/**/*.ts",
-    "api/app.ts",
+    "api/_app.ts",
     "api/index.ts"
   ]
 }
