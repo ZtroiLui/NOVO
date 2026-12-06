@@ -1,0 +1,66 @@
+import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
+import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
+import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
+import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
+import { criarVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
+import { criarAuthService } from "../services/authService.ts";
+import { criarPortfolioService } from "../services/portfolioService.ts";
+import { criarVotacaoService } from "../services/votacaoService.ts";
+import { criarApp } from "./app.ts";
+
+async function iniciarServidor(): Promise<void> {
+  const porta = Number(Deno.env.get("PORT") ?? "3000");
+  const dbPath = Deno.env.get("DB_PATH") ?? "data/filmatico.db";
+  const db = abrirBancoSqlite(dbPath);
+
+  const usuarioRepo = criarUsuarioRepository(db);
+  const sessaoRepo = criarSessaoRepository(db);
+  const portfolioRepo = criarPortfolioRepository(db);
+  const votacaoRepo = criarVotacaoRepository(db);
+
+  const authService = criarAuthService({ usuarioRepo, sessaoRepo });
+  const portfolioService = criarPortfolioService({
+    authService,
+    portfolioRepo,
+  });
+  const votacaoService = criarVotacaoService({
+    authService,
+    portfolioRepo,
+    votacaoRepo,
+  });
+
+  const adminEmail = Deno.env.get("ADMIN_EMAIL");
+  const adminSenha = Deno.env.get("ADMIN_SENHA");
+  const adminNome = Deno.env.get("ADMIN_NOME") ?? "Organizador Inicial";
+  if (adminEmail && adminSenha) {
+    await authService.garantirOrganizadorInicial({
+      nome: adminNome,
+      email: adminEmail,
+      senha: adminSenha,
+    });
+  }
+
+  const app = criarApp({
+    authService,
+    portfolioService,
+    votacaoService,
+    usuarioRepo,
+  });
+
+  const server = app.listen(porta, () => {
+    console.log(`Filmático REST API rodando em http://localhost:${porta}/api`);
+  });
+
+  const encerrar = () => {
+    server.close(() => {
+      db.close();
+      Deno.exit(0);
+    });
+  };
+
+  Deno.addSignalListener("SIGINT", encerrar);
+}
+
+if (import.meta.main) {
+  await iniciarServidor();
+}

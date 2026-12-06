@@ -1,7 +1,12 @@
 {
+  "exclude": ["web"],
   "tasks": {
-    "dev": "deno run --env-file --allow-net --allow-env --allow-read --allow-write main.ts",
-    "test": "deno test --allow-read --allow-write --allow-env"
+    "dev": "deno run --node-modules-dir=none --env-file --allow-net --allow-env --allow-read --allow-write main.ts",
+    "api": "deno run --node-modules-dir=none --env-file --allow-net --allow-env --allow-read --allow-write --watch api/server.ts",
+    "test": "deno test --node-modules-dir=none --allow-net --allow-read --allow-write --allow-env"
+  },
+  "imports": {
+    "express": "npm:express@4.21.2"
   },
   "compilerOptions": {
     "strict": true
