@@ -128,7 +128,7 @@ export function criarVotacaoRepository(db: DatabaseSync): VotacaoRepository {
   }
 
   return {
-    criar(nSelecionados: number, criadaEm: Date): VotacaoSemanal {
+    async criar(nSelecionados: number, criadaEm: Date): Promise<VotacaoSemanal> {
       const row = stmtCriarVotacao.get(nSelecionados, criadaEm.toISOString());
       if (!row || typeof row.id !== "number") {
         throw new Error("Falha ao criar votação no banco");
@@ -136,7 +136,7 @@ export function criarVotacaoRepository(db: DatabaseSync): VotacaoRepository {
       return new VotacaoSemanal(row.id, nSelecionados);
     },
 
-    buscarAtual(): VotacaoSemanal | null {
+    async buscarAtual(): Promise<VotacaoSemanal | null> {
       const row = stmtBuscarAtual.get();
       if (!row) {
         return null;
@@ -144,11 +144,14 @@ export function criarVotacaoRepository(db: DatabaseSync): VotacaoRepository {
       return montarVotacao(row);
     },
 
-    listarHistorico(): VotacaoSemanal[] {
+    async listarHistorico(): Promise<VotacaoSemanal[]> {
       return stmtListarTodas.all().map((row) => montarVotacao(row));
     },
 
-    registrarIndicacao(votacaoId: number, indicacao: IndicacaoFilme): void {
+    async registrarIndicacao(
+      votacaoId: number,
+      indicacao: IndicacaoFilme,
+    ): Promise<void> {
       stmtInserirIndicacao.run(
         votacaoId,
         indicacao.userId,
@@ -156,10 +159,10 @@ export function criarVotacaoRepository(db: DatabaseSync): VotacaoRepository {
       );
     },
 
-    salvarSorteio(
+    async salvarSorteio(
       votacaoId: number,
       idsSelecionados: readonly number[],
-    ): void {
+    ): Promise<void> {
       db.exec("BEGIN");
       try {
         for (const tmdbId of idsSelecionados) {
@@ -173,7 +176,7 @@ export function criarVotacaoRepository(db: DatabaseSync): VotacaoRepository {
       }
     },
 
-    registrarVoto(votacaoId: number, voto: Voto): void {
+    async registrarVoto(votacaoId: number, voto: Voto): Promise<void> {
       stmtInserirVoto.run(
         votacaoId,
         voto.userId,
@@ -182,7 +185,7 @@ export function criarVotacaoRepository(db: DatabaseSync): VotacaoRepository {
       );
     },
 
-    encerrar(votacaoId: number): void {
+    async encerrar(votacaoId: number): Promise<void> {
       stmtAtualizarStatus.run("ENCERRADA", votacaoId);
     },
   };

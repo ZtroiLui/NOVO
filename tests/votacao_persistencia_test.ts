@@ -84,27 +84,30 @@ Deno.test("VotacaoSemanal: persiste fases, sorteados, votos e histórico entre r
         })
       ).token;
 
-      portfolioService.adicionarFilme(tokenOrg, FILME_A);
-      portfolioService.adicionarFilme(tokenOrg, FILME_B);
+      await portfolioService.adicionarFilme(tokenOrg, FILME_A);
+      await portfolioService.adicionarFilme(tokenOrg, FILME_B);
 
-      const votacao = votacaoService.criarVotacao(tokenOrg, 2);
+      const votacao = await votacaoService.criarVotacao(tokenOrg, 2);
       assert.ok(votacao.id !== null);
       votacaoId = votacao.id;
 
-      votacaoService.indicarFilme(tokenOrg, FILME_A.id);
-      votacaoService.indicarFilme(tokenMembro, FILME_B.id);
+      await votacaoService.indicarFilme(tokenOrg, FILME_A.id);
+      await votacaoService.indicarFilme(tokenMembro, FILME_B.id);
       db.close();
     }
 
     // 2. Reabre o banco: indicações continuam lá -> encerra indicações e sorteia -> fecha
     {
       const { db, votacaoService } = abrirServicos(tempFile);
-      const atual = votacaoService.obterVotacaoAtual();
+      const atual = await votacaoService.obterVotacaoAtual();
       assert.equal(atual?.id, votacaoId);
       assert.equal(atual?.getStatus(), "INDICACAO");
-      assert.equal(votacaoService.listarIndicados().length, 2);
+      assert.equal((await votacaoService.listarIndicados()).length, 2);
 
-      const sorteados = votacaoService.encerrarIndicacoes(tokenOrg, () => 0);
+      const sorteados = await votacaoService.encerrarIndicacoes(
+        tokenOrg,
+        () => 0,
+      );
       assert.equal(sorteados.length, 2);
       db.close();
     }
@@ -112,14 +115,18 @@ Deno.test("VotacaoSemanal: persiste fases, sorteados, votos e histórico entre r
     // 3. Reabre o banco: sorteados e fase VOTACAO continuam lá -> vota e encerra -> fecha
     {
       const { db, votacaoService } = abrirServicos(tempFile);
-      const atual = votacaoService.obterVotacaoAtual();
+      const atual = await votacaoService.obterVotacaoAtual();
       assert.equal(atual?.getStatus(), "VOTACAO");
-      assert.equal(votacaoService.listarSelecionados().length, 2);
+      assert.equal((await votacaoService.listarSelecionados()).length, 2);
 
-      votacaoService.votar(tokenOrg, FILME_A.id, "Clássico brasileiro");
-      votacaoService.votar(tokenMembro, FILME_A.id, "Ótimo para debater");
+      await votacaoService.votar(tokenOrg, FILME_A.id, "Clássico brasileiro");
+      await votacaoService.votar(
+        tokenMembro,
+        FILME_A.id,
+        "Ótimo para debater",
+      );
 
-      const vencedor = votacaoService.encerrarVotacao(tokenOrg);
+      const vencedor = await votacaoService.encerrarVotacao(tokenOrg);
       assert.equal(vencedor?.id, FILME_A.id);
       db.close();
     }
@@ -127,21 +134,22 @@ Deno.test("VotacaoSemanal: persiste fases, sorteados, votos e histórico entre r
     // 4. Reabre o banco: vencedor, justificativas, status ENCERRADA e histórico preservados
     {
       const { db, portfolioService, votacaoService } = abrirServicos(tempFile);
-      const atual = votacaoService.obterVotacaoAtual();
+      const atual = await votacaoService.obterVotacaoAtual();
       assert.equal(atual?.getStatus(), "ENCERRADA");
       assert.equal(atual?.filmeVencedor()?.id, FILME_A.id);
-      assert.equal(votacaoService.listarVotos().length, 2);
+      const votos = await votacaoService.listarVotos();
+      assert.equal(votos.length, 2);
+      assert.equal(votos[0].justificativa, "Clássico brasileiro");
       assert.equal(
-        votacaoService.listarVotos()[0].justificativa,
-        "Clássico brasileiro",
+        (await portfolioService.buscarPorId(FILME_A.id))?.status,
+        "EXIBIDO",
       );
-      assert.equal(portfolioService.buscarPorId(FILME_A.id)?.status, "EXIBIDO");
 
       // Criar uma segunda votação mantém a primeira no histórico
-      const segunda = votacaoService.criarVotacao(tokenOrg);
+      const segunda = await votacaoService.criarVotacao(tokenOrg);
       assert.ok(segunda.id !== null && segunda.id > votacaoId);
 
-      const historico = votacaoService.listarHistorico();
+      const historico = await votacaoService.listarHistorico();
       assert.equal(historico.length, 2);
       assert.equal(historico[0].id, segunda.id);
       assert.equal(historico[1].id, votacaoId);

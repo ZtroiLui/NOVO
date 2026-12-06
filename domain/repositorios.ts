@@ -24,16 +24,16 @@ export interface NovoUsuarioInput {
 }
 
 export interface UsuarioRepository {
-  criar(dados: NovoUsuarioInput): Usuario;
-  buscarPorEmail(email: string): UsuarioComCredenciais | null;
-  buscarPorId(id: number): Usuario | null;
-  atualizarPapel(id: number, papel: PapelUsuario): Usuario;
+  criar(dados: NovoUsuarioInput): Promise<Usuario>;
+  buscarPorEmail(email: string): Promise<UsuarioComCredenciais | null>;
+  buscarPorId(id: number): Promise<Usuario | null>;
+  atualizarPapel(id: number, papel: PapelUsuario): Promise<Usuario>;
 }
 
 export interface SessaoRepository {
-  criar(sessao: Sessao): void;
-  buscarPorToken(token: string): Sessao | null;
-  revogarPorToken(token: string, revogadaEm: Date): void;
+  criar(sessao: Sessao): Promise<void>;
+  buscarPorToken(token: string): Promise<Sessao | null>;
+  revogarPorToken(token: string, revogadaEm: Date): Promise<void>;
 }
 
 export interface NovoFilmePortfolioInput {
@@ -50,22 +50,25 @@ export interface NovoFilmePortfolioInput {
 }
 
 export interface PortfolioRepository {
-  criar(dados: NovoFilmePortfolioInput): FilmePortfolio;
-  buscarPorTmdbId(tmdbId: number): FilmePortfolio | null;
-  listar(filtroStatus?: StatusFilmePortfolio): FilmePortfolio[];
+  criar(dados: NovoFilmePortfolioInput): Promise<FilmePortfolio>;
+  buscarPorTmdbId(tmdbId: number): Promise<FilmePortfolio | null>;
+  listar(filtroStatus?: StatusFilmePortfolio): Promise<FilmePortfolio[]>;
   atualizarStatus(
     tmdbId: number,
     status: StatusFilmePortfolio,
     atualizadoEm: Date,
-  ): FilmePortfolio;
+  ): Promise<FilmePortfolio>;
 }
 
 export interface VotacaoRepository {
-  criar(nSelecionados: number, criadaEm: Date): VotacaoSemanal;
-  buscarAtual(): VotacaoSemanal | null;
-  listarHistorico(): VotacaoSemanal[];
-  registrarIndicacao(votacaoId: number, indicacao: IndicacaoFilme): void;
-  salvarSorteio(votacaoId: number, idsSelecionados: readonly number[]): void;
-  registrarVoto(votacaoId: number, voto: Voto): void;
-  encerrar(votacaoId: number): void;
+  criar(nSelecionados: number, criadaEm: Date): Promise<VotacaoSemanal>;
+  buscarAtual(): Promise<VotacaoSemanal | null>;
+  listarHistorico(): Promise<VotacaoSemanal[]>;
+  registrarIndicacao(votacaoId: number, indicacao: IndicacaoFilme): Promise<void>;
+  salvarSorteio(
+    votacaoId: number,
+    idsSelecionados: readonly number[],
+  ): Promise<void>;
+  registrarVoto(votacaoId: number, voto: Voto): Promise<void>;
+  encerrar(votacaoId: number): Promise<void>;
 }

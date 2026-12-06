@@ -46,9 +46,12 @@ export interface AuthServiceDeps {
 export interface AuthService {
   cadastrarMembro(input: CadastroInput): Promise<Membro>;
   login(input: LoginInput): Promise<ResultadoLogin>;
-  logout(token: string): void;
-  obterUsuarioAutenticado(token: string, agora?: Date): Usuario;
-  promoverParaOrganizador(tokenAtor: string, emailAlvo: string): Organizador;
+  logout(token: string): Promise<void>;
+  obterUsuarioAutenticado(token: string, agora?: Date): Promise<Usuario>;
+  promoverParaOrganizador(
+    tokenAtor: string,
+    emailAlvo: string,
+  ): Promise<Organizador>;
   garantirOrganizadorInicial(input: CadastroInput): Promise<Organizador>;
 }
 
@@ -56,21 +59,21 @@ export interface AuthService {
 export function criarAuthService(deps: AuthServiceDeps): AuthService {
   const duracaoSessaoMs = deps.duracaoSessaoMs ?? DURACAO_SESSAO_PADRAO_MS;
 
-  function exigirUsuarioAutenticado(
+  async function exigirUsuarioAutenticado(
     token: string,
     agora: Date = new Date(),
-  ): Usuario {
+  ): Promise<Usuario> {
     const tokenLimpo = token.trim();
     if (!tokenLimpo) {
       throw new Error("Token de sessão não informado");
     }
 
-    const sessao = deps.sessaoRepo.buscarPorToken(tokenLimpo);
+    const sessao = await deps.sessaoRepo.buscarPorToken(tokenLimpo);
     if (!sessao || !sessaoEstaValida(sessao, agora)) {
       throw new Error("Sessão inválida ou expirada");
     }
 
-    const usuario = deps.usuarioRepo.buscarPorId(sessao.userId);
+    const usuario = await deps.usuarioRepo.buscarPorId(sessao.userId);
     if (!usuario) {
       throw new Error("Usuário da sessão não encontrado");
     }
@@ -83,13 +86,13 @@ export function criarAuthService(deps: AuthServiceDeps): AuthService {
       const email = validarEmailInstitucional(input.email);
       validarSenha(input.senha);
 
-      const existente = deps.usuarioRepo.buscarPorEmail(email);
+      const existente = await deps.usuarioRepo.buscarPorEmail(email);
       if (existente) {
         throw new Error("Já existe um usuário cadastrado com este e-mail");
       }
 
       const senhaHash = await hashSenha(input.senha);
-      const criado = deps.usuarioRepo.criar({
+      const criado = await deps.usuarioRepo.criar({
         nome,
         email,
         senhaHash,
@@ -105,7 +108,7 @@ export function criarAuthService(deps: AuthServiceDeps): AuthService {
 
     async login(input: LoginInput): Promise<ResultadoLogin> {
       const email = validarEmailInstitucional(input.email);
-      const registro = deps.usuarioRepo.buscarPorEmail(email);
+      const registro = await deps.usuarioRepo.buscarPorEmail(email);
 
       if (!registro) {
         throw new Error("E-mail ou senha inválidos");
@@ -127,7 +130,7 @@ export function criarAuthService(deps: AuthServiceDeps): AuthService {
         expiraEm: new Date(agora.getTime() + duracaoSessaoMs),
         revogadaEm: null,
       };
-      deps.sessaoRepo.criar(sessao);
+      await deps.sessaoRepo.criar(sessao);
 
       return {
         token: sessao.token,
@@ -135,29 +138,32 @@ export function criarAuthService(deps: AuthServiceDeps): AuthService {
       };
     },
 
-    logout(token: string): void {
+    async logout(token: string): Promise<void> {
       const tokenLimpo = token.trim();
       if (!tokenLimpo) {
         return;
       }
-      deps.sessaoRepo.revogarPorToken(tokenLimpo, new Date());
+      await deps.sessaoRepo.revogarPorToken(tokenLimpo, new Date());
     },
 
-    obterUsuarioAutenticado(token: string, agora: Date = new Date()): Usuario {
-      return exigirUsuarioAutenticado(token, agora);
+    async obterUsuarioAutenticado(
+      token: string,
+      agora: Date = new Date(),
+    ): Promise<Usuario> {
+      return await exigirUsuarioAutenticado(token, agora);
     },
 
-    promoverParaOrganizador(
+    async promoverParaOrganizador(
       tokenAtor: string,
       emailAlvo: string,
-    ): Organizador {
-      const ator = exigirUsuarioAutenticado(tokenAtor);
+    ): Promise<Organizador> {
+      const ator = await exigirUsuarioAutenticado(tokenAtor);
       if (!podePromoverUsuarios(ator)) {
         throw new Error("Apenas organizadores podem promover usuários");
       }
 
       const email = validarEmailInstitucional(emailAlvo);
-      const registroAlvo = deps.usuarioRepo.buscarPorEmail(email);
+      const registroAlvo = await deps.usuarioRepo.buscarPorEmail(email);
       if (!registroAlvo) {
         throw new Error("Usuário alvo não encontrado");
       }
@@ -166,7 +172,7 @@ export function criarAuthService(deps: AuthServiceDeps): AuthService {
         return registroAlvo.usuario;
       }
 
-      const atualizado = deps.usuarioRepo.atualizarPapel(
+      const atualizado = await deps.usuarioRepo.atualizarPapel(
         registroAlvo.usuario.id,
         "organizador",
       );
@@ -183,10 +189,10 @@ export function criarAuthService(deps: AuthServiceDeps): AuthService {
       const email = validarEmailInstitucional(input.email);
       validarSenha(input.senha);
 
-      const existente = deps.usuarioRepo.buscarPorEmail(email);
+      const existente = await deps.usuarioRepo.buscarPorEmail(email);
       if (!existente) {
         const senhaHash = await hashSenha(input.senha);
-        const criado = deps.usuarioRepo.criar({
+        const criado = await deps.usuarioRepo.criar({
           nome,
           email,
           senhaHash,
@@ -203,7 +209,7 @@ export function criarAuthService(deps: AuthServiceDeps): AuthService {
         return existente.usuario;
       }
 
-      const promovido = deps.usuarioRepo.atualizarPapel(
+      const promovido = await deps.usuarioRepo.atualizarPapel(
         existente.usuario.id,
         "organizador",
       );

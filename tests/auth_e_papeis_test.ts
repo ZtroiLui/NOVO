@@ -104,11 +104,11 @@ Deno.test("Login gera token opaco válido, rejeita senha errada e revoga no logo
     assert.ok(token.length >= 32);
     assert.equal(usuario.papel, "membro");
 
-    const autenticado = authService.obterUsuarioAutenticado(token);
+    const autenticado = await authService.obterUsuarioAutenticado(token);
     assert.equal(autenticado.id, usuario.id);
 
-    authService.logout(token);
-    assert.throws(
+    await authService.logout(token);
+    await assert.rejects(
       () => authService.obterUsuarioAutenticado(token),
       /inválida ou expirada/,
     );
@@ -132,7 +132,7 @@ Deno.test("Sessão expirada é rejeitada", async () => {
     });
 
     const futuro = new Date(Date.now() + 5000);
-    assert.throws(
+    await assert.rejects(
       () => authService.obterUsuarioAutenticado(token, futuro),
       /inválida ou expirada/,
     );
@@ -173,7 +173,7 @@ Deno.test("Persistência real em arquivo SQLite entre reinícios", async () => {
         sessaoRepo: criarSessaoRepository(db2),
       });
 
-      const usuario = auth2.obterUsuarioAutenticado(tokenSalvo);
+      const usuario = await auth2.obterUsuarioAutenticado(tokenSalvo);
       assert.equal(usuario.email, "carlos@unifesp.br");
       assert.equal(usuario.papel, "membro");
       db2.close();
@@ -216,11 +216,11 @@ Deno.test("Separação de papéis: Membro vs Organizador e promoção", async ()
     });
 
     // Membro não pode criar votação nem promover
-    assert.throws(
+    await assert.rejects(
       () => votacaoService.criarVotacao(loginMembro.token),
       /Apenas organizadores/,
     );
-    assert.throws(
+    await assert.rejects(
       () =>
         authService.promoverParaOrganizador(
           loginMembro.token,
@@ -230,49 +230,52 @@ Deno.test("Separação de papéis: Membro vs Organizador e promoção", async ()
     );
 
     // Organizador cadastra filme no portfólio e cria votação
-    portfolioService.adicionarFilme(loginOrg.token, FILME_EXEMPLO);
-    const votacao = votacaoService.criarVotacao(loginOrg.token);
+    await portfolioService.adicionarFilme(loginOrg.token, FILME_EXEMPLO);
+    const votacao = await votacaoService.criarVotacao(loginOrg.token);
     assert.equal(votacao.estaAberta(), true);
     assert.equal(votacao.getStatus(), "INDICACAO");
 
     // Membro indica filme do portfólio; apenas organizador encerra indicações e sorteia opções
-    votacaoService.indicarFilme(loginMembro.token, FILME_EXEMPLO.id);
-    assert.throws(
+    await votacaoService.indicarFilme(loginMembro.token, FILME_EXEMPLO.id);
+    await assert.rejects(
       () => votacaoService.encerrarIndicacoes(loginMembro.token),
       /Apenas organizadores/,
     );
-    const sorteados = votacaoService.encerrarIndicacoes(loginOrg.token);
+    const sorteados = await votacaoService.encerrarIndicacoes(loginOrg.token);
     assert.equal(sorteados.length, 1);
-    assert.equal(votacaoService.obterVotacaoAtual()?.getStatus(), "VOTACAO");
+    assert.equal(
+      (await votacaoService.obterVotacaoAtual())?.getStatus(),
+      "VOTACAO",
+    );
 
     // Membro e Organizador podem votar com justificativa
-    votacaoService.votar(
+    await votacaoService.votar(
       loginMembro.token,
       FILME_EXEMPLO.id,
       "Clássico excelente para debate",
     );
-    votacaoService.votar(
+    await votacaoService.votar(
       loginOrg.token,
       FILME_EXEMPLO.id,
       "Ótima fotografia e roteiro",
     );
 
     // Membro não pode encerrar votação
-    assert.throws(
+    await assert.rejects(
       () => votacaoService.encerrarVotacao(loginMembro.token),
       /Apenas organizadores/,
     );
 
     // Organizador promove membro e encerra votação
-    const promovida = authService.promoverParaOrganizador(
+    const promovida = await authService.promoverParaOrganizador(
       loginOrg.token,
       "bia@unifesp.br",
     );
     assert.equal(promovida.papel, "organizador");
 
-    const vencedor = votacaoService.encerrarVotacao(loginMembro.token);
+    const vencedor = await votacaoService.encerrarVotacao(loginMembro.token);
     assert.equal(vencedor?.id, FILME_EXEMPLO.id);
-    const votacaoFinal = votacaoService.obterVotacaoAtual();
+    const votacaoFinal = await votacaoService.obterVotacaoAtual();
     assert.equal(votacaoFinal?.estaAberta(), false);
     assert.equal(votacaoFinal?.getStatus(), "ENCERRADA");
   } finally {

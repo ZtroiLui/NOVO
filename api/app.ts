@@ -1,3 +1,4 @@
+import process from "node:process";
 // @ts-types="npm:@types/express@4.17.21"
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
@@ -73,9 +74,9 @@ export function criarApp(deps: AppDeps) {
     buscarDetalhesFilmePorId,
   };
 
-  // Middleware simples de CORS para permitir conexão do front-end Vite
+  // Middleware simples de CORS para permitir conexão do front-end
   app.use((req: Request, res: Response, next: NextFunction) => {
-    const origin = Deno.env.get("CORS_ORIGIN") ?? "*";
+    const origin = process.env.CORS_ORIGIN ?? "*";
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader(
       "Access-Control-Allow-Methods",
@@ -94,16 +95,20 @@ export function criarApp(deps: AppDeps) {
 
   app.use(express.json());
 
-  function serializarVotacao(votacao: VotacaoSemanal) {
-    const votos = votacao.getVotos().map((v) => {
-      const autor = deps.usuarioRepo?.buscarPorId(v.userId);
-      return {
-        userId: v.userId,
-        usuarioNome: autor?.nome ?? `Usuário #${v.userId}`,
-        filme: v.filme,
-        justificativa: v.justificativa,
-      };
-    });
+  async function serializarVotacao(votacao: VotacaoSemanal) {
+    const votos = await Promise.all(
+      votacao.getVotos().map(async (v) => {
+        const autor = deps.usuarioRepo
+          ? await deps.usuarioRepo.buscarPorId(v.userId)
+          : null;
+        return {
+          userId: v.userId,
+          usuarioNome: autor?.nome ?? `Usuário #${v.userId}`,
+          filme: v.filme,
+          justificativa: v.justificativa,
+        };
+      }),
+    );
 
     return {
       id: votacao.id,
@@ -163,34 +168,43 @@ export function criarApp(deps: AppDeps) {
     },
   );
 
-  app.post("/api/auth/logout", (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const token = extrairBearerToken(req);
-      deps.authService.obterUsuarioAutenticado(token);
-      deps.authService.logout(token);
-      res.json({ mensagem: "Logout realizado com sucesso" });
-    } catch (erro) {
-      next(erro);
-    }
-  });
+  app.post(
+    "/api/auth/logout",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const token = extrairBearerToken(req);
+        await deps.authService.obterUsuarioAutenticado(token);
+        await deps.authService.logout(token);
+        res.json({ mensagem: "Logout realizado com sucesso" });
+      } catch (erro) {
+        next(erro);
+      }
+    },
+  );
 
-  app.get("/api/auth/me", (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const token = extrairBearerToken(req);
-      const usuario = deps.authService.obterUsuarioAutenticado(token);
-      res.json({ usuario });
-    } catch (erro) {
-      next(erro);
-    }
-  });
+  app.get(
+    "/api/auth/me",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const token = extrairBearerToken(req);
+        const usuario = await deps.authService.obterUsuarioAutenticado(token);
+        res.json({ usuario });
+      } catch (erro) {
+        next(erro);
+      }
+    },
+  );
 
   app.post(
     "/api/usuarios/promover",
-    (req: Request, res: Response, next: NextFunction) => {
+    async (req: Request, res: Response, next: NextFunction) => {
       try {
         const token = extrairBearerToken(req);
         const email = String(req.body?.email ?? "");
-        const usuario = deps.authService.promoverParaOrganizador(token, email);
+        const usuario = await deps.authService.promoverParaOrganizador(
+          token,
+          email,
+        );
         res.json({ usuario });
       } catch (erro) {
         next(erro);
@@ -205,9 +219,11 @@ export function criarApp(deps: AppDeps) {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const token = extrairBearerToken(req);
-        const ator = deps.authService.obterUsuarioAutenticado(token);
+        const ator = await deps.authService.obterUsuarioAutenticado(token);
         if (!ehOrganizador(ator)) {
-          res.status(403).json({ erro: "Apenas organizadores podem buscar no TMDB" });
+          res.status(403).json({
+            erro: "Apenas organizadores podem buscar no TMDB",
+          });
           return;
         }
         const query = String(req.query.q ?? "").trim();
@@ -225,55 +241,62 @@ export function criarApp(deps: AppDeps) {
 
   // --- Portfólio de Filmes ---
 
-  app.get("/api/portfolio", (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const statusParam = String(req.query.status ?? "DISPONIVEL").toUpperCase();
+  app.get(
+    "/api/portfolio",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const statusParam = String(
+          req.query.status ?? "DISPONIVEL",
+        ).toUpperCase();
 
-      if (statusParam === "DISPONIVEL" || statusParam === "EXIBIDO") {
-        const filmes = deps.portfolioService.listarTodos(
-          statusParam as StatusFilmePortfolio,
-        );
-        res.json({ filmes });
-        return;
-      }
+        if (statusParam === "DISPONIVEL" || statusParam === "EXIBIDO") {
+          const filmes = await deps.portfolioService.listarTodos(
+            statusParam as StatusFilmePortfolio,
+          );
+          res.json({ filmes });
+          return;
+        }
 
-      if (statusParam === "REMOVIDO") {
-        const token = extrairBearerToken(req);
-        const ator = deps.authService.obterUsuarioAutenticado(token);
-        if (!ehOrganizador(ator)) {
-          res.status(403).json({
-            erro: "Apenas organizadores podem listar filmes removidos",
+        if (statusParam === "REMOVIDO") {
+          const token = extrairBearerToken(req);
+          const ator = await deps.authService.obterUsuarioAutenticado(token);
+          if (!ehOrganizador(ator)) {
+            res.status(403).json({
+              erro: "Apenas organizadores podem listar filmes removidos",
+            });
+            return;
+          }
+          res.json({
+            filmes: await deps.portfolioService.listarTodos("REMOVIDO"),
           });
           return;
         }
-        res.json({ filmes: deps.portfolioService.listarTodos("REMOVIDO") });
-        return;
-      }
 
-      if (statusParam === "TODOS") {
-        const token = extrairBearerToken(req);
-        let podeVerRemovidos = false;
-        if (token) {
-          try {
-            const ator = deps.authService.obterUsuarioAutenticado(token);
-            podeVerRemovidos = ehOrganizador(ator);
-          } catch {
-            podeVerRemovidos = false;
+        if (statusParam === "TODOS") {
+          const token = extrairBearerToken(req);
+          let podeVerRemovidos = false;
+          if (token) {
+            try {
+              const ator = await deps.authService.obterUsuarioAutenticado(token);
+              podeVerRemovidos = ehOrganizador(ator);
+            } catch {
+              podeVerRemovidos = false;
+            }
           }
+          const todos = await deps.portfolioService.listarTodos();
+          const filmes = podeVerRemovidos
+            ? todos
+            : todos.filter((f) => f.status !== "REMOVIDO");
+          res.json({ filmes });
+          return;
         }
-        const todos = deps.portfolioService.listarTodos();
-        const filmes = podeVerRemovidos
-          ? todos
-          : todos.filter((f) => f.status !== "REMOVIDO");
-        res.json({ filmes });
-        return;
-      }
 
-      res.status(400).json({ erro: "Filtro de status inválido" });
-    } catch (erro) {
-      next(erro);
-    }
-  });
+        res.status(400).json({ erro: "Filtro de status inválido" });
+      } catch (erro) {
+        next(erro);
+      }
+    },
+  );
 
   app.post(
     "/api/portfolio",
@@ -285,8 +308,7 @@ export function criarApp(deps: AppDeps) {
           res.status(400).json({ erro: "Informe um 'tmdbId' inteiro positivo" });
           return;
         }
-        // Verifica permissão antes de chamar a API externa do TMDB
-        const ator = deps.authService.obterUsuarioAutenticado(token);
+        const ator = await deps.authService.obterUsuarioAutenticado(token);
         if (!ehOrganizador(ator)) {
           res.status(403).json({
             erro: "Apenas organizadores podem gerenciar o portfólio",
@@ -294,7 +316,10 @@ export function criarApp(deps: AppDeps) {
           return;
         }
         const detalhes = await tmdb.buscarDetalhesFilmePorId(tmdbId);
-        const filme = deps.portfolioService.adicionarFilme(token, detalhes);
+        const filme = await deps.portfolioService.adicionarFilme(
+          token,
+          detalhes,
+        );
         res.status(201).json({ filme });
       } catch (erro) {
         next(erro);
@@ -304,7 +329,7 @@ export function criarApp(deps: AppDeps) {
 
   app.delete(
     "/api/portfolio/:tmdbId",
-    (req: Request, res: Response, next: NextFunction) => {
+    async (req: Request, res: Response, next: NextFunction) => {
       try {
         const token = extrairBearerToken(req);
         const tmdbId = Number(req.params.tmdbId);
@@ -312,7 +337,7 @@ export function criarApp(deps: AppDeps) {
           res.status(400).json({ erro: "ID de filme inválido" });
           return;
         }
-        const filme = deps.portfolioService.removerFilme(token, tmdbId);
+        const filme = await deps.portfolioService.removerFilme(token, tmdbId);
         res.json({ filme });
       } catch (erro) {
         next(erro);
@@ -322,7 +347,7 @@ export function criarApp(deps: AppDeps) {
 
   app.post(
     "/api/portfolio/:tmdbId/reativar",
-    (req: Request, res: Response, next: NextFunction) => {
+    async (req: Request, res: Response, next: NextFunction) => {
       try {
         const token = extrairBearerToken(req);
         const tmdbId = Number(req.params.tmdbId);
@@ -330,7 +355,7 @@ export function criarApp(deps: AppDeps) {
           res.status(400).json({ erro: "ID de filme inválido" });
           return;
         }
-        const filme = deps.portfolioService.reativarFilme(token, tmdbId);
+        const filme = await deps.portfolioService.reativarFilme(token, tmdbId);
         res.json({ filme });
       } catch (erro) {
         next(erro);
@@ -340,22 +365,26 @@ export function criarApp(deps: AppDeps) {
 
   // --- Votação Semanal ---
 
-  app.get("/api/votacao/atual", (_req: Request, res: Response, next: NextFunction) => {
-    try {
-      const atual = deps.votacaoService.obterVotacaoAtual();
-      res.json({ votacao: atual ? serializarVotacao(atual) : null });
-    } catch (erro) {
-      next(erro);
-    }
-  });
+  app.get(
+    "/api/votacao/atual",
+    async (_req: Request, res: Response, next: NextFunction) => {
+      try {
+        const atual = await deps.votacaoService.obterVotacaoAtual();
+        res.json({ votacao: atual ? await serializarVotacao(atual) : null });
+      } catch (erro) {
+        next(erro);
+      }
+    },
+  );
 
   app.get(
     "/api/votacao/historico",
-    (_req: Request, res: Response, next: NextFunction) => {
+    async (_req: Request, res: Response, next: NextFunction) => {
       try {
-        const votacoes = deps.votacaoService
-          .listarHistorico()
-          .map((v) => serializarVotacao(v));
+        const lista = await deps.votacaoService.listarHistorico();
+        const votacoes = await Promise.all(
+          lista.map((v) => serializarVotacao(v)),
+        );
         res.json({ votacoes });
       } catch (erro) {
         next(erro);
@@ -363,22 +392,28 @@ export function criarApp(deps: AppDeps) {
     },
   );
 
-  app.post("/api/votacao", (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const token = extrairBearerToken(req);
-      const nSelecionados = req.body?.nSelecionados !== undefined
-        ? Number(req.body.nSelecionados)
-        : undefined;
-      const criada = deps.votacaoService.criarVotacao(token, nSelecionados);
-      res.status(201).json({ votacao: serializarVotacao(criada) });
-    } catch (erro) {
-      next(erro);
-    }
-  });
+  app.post(
+    "/api/votacao",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const token = extrairBearerToken(req);
+        const nSelecionados = req.body?.nSelecionados !== undefined
+          ? Number(req.body.nSelecionados)
+          : undefined;
+        const criada = await deps.votacaoService.criarVotacao(
+          token,
+          nSelecionados,
+        );
+        res.status(201).json({ votacao: await serializarVotacao(criada) });
+      } catch (erro) {
+        next(erro);
+      }
+    },
+  );
 
   app.post(
     "/api/votacao/indicacoes",
-    (req: Request, res: Response, next: NextFunction) => {
+    async (req: Request, res: Response, next: NextFunction) => {
       try {
         const token = extrairBearerToken(req);
         const tmdbId = Number(req.body?.tmdbId);
@@ -386,11 +421,11 @@ export function criarApp(deps: AppDeps) {
           res.status(400).json({ erro: "Informe um 'tmdbId' válido" });
           return;
         }
-        const filme = deps.votacaoService.indicarFilme(token, tmdbId);
-        const atual = deps.votacaoService.obterVotacaoAtual();
+        const filme = await deps.votacaoService.indicarFilme(token, tmdbId);
+        const atual = await deps.votacaoService.obterVotacaoAtual();
         res.status(201).json({
           filme,
-          votacao: atual ? serializarVotacao(atual) : null,
+          votacao: atual ? await serializarVotacao(atual) : null,
         });
       } catch (erro) {
         next(erro);
@@ -400,14 +435,16 @@ export function criarApp(deps: AppDeps) {
 
   app.post(
     "/api/votacao/sortear",
-    (req: Request, res: Response, next: NextFunction) => {
+    async (req: Request, res: Response, next: NextFunction) => {
       try {
         const token = extrairBearerToken(req);
-        const selecionados = deps.votacaoService.encerrarIndicacoes(token);
-        const atual = deps.votacaoService.obterVotacaoAtual();
+        const selecionados = await deps.votacaoService.encerrarIndicacoes(
+          token,
+        );
+        const atual = await deps.votacaoService.obterVotacaoAtual();
         res.json({
           selecionados,
-          votacao: atual ? serializarVotacao(atual) : null,
+          votacao: atual ? await serializarVotacao(atual) : null,
         });
       } catch (erro) {
         next(erro);
@@ -417,7 +454,7 @@ export function criarApp(deps: AppDeps) {
 
   app.post(
     "/api/votacao/votos",
-    (req: Request, res: Response, next: NextFunction) => {
+    async (req: Request, res: Response, next: NextFunction) => {
       try {
         const token = extrairBearerToken(req);
         const filmeId = Number(req.body?.filmeId);
@@ -426,10 +463,10 @@ export function criarApp(deps: AppDeps) {
           res.status(400).json({ erro: "Informe um 'filmeId' válido" });
           return;
         }
-        deps.votacaoService.votar(token, filmeId, justificativa);
-        const atual = deps.votacaoService.obterVotacaoAtual();
+        await deps.votacaoService.votar(token, filmeId, justificativa);
+        const atual = await deps.votacaoService.obterVotacaoAtual();
         res.status(201).json({
-          votacao: atual ? serializarVotacao(atual) : null,
+          votacao: atual ? await serializarVotacao(atual) : null,
         });
       } catch (erro) {
         next(erro);
@@ -439,14 +476,15 @@ export function criarApp(deps: AppDeps) {
 
   app.post(
     "/api/votacao/encerrar",
-    (req: Request, res: Response, next: NextFunction) => {
+    async (req: Request, res: Response, next: NextFunction) => {
       try {
         const token = extrairBearerToken(req);
-        const vencedor = deps.votacaoService.encerrarVotacao(token) ?? null;
-        const atual = deps.votacaoService.obterVotacaoAtual();
+        const vencedor = (await deps.votacaoService.encerrarVotacao(token)) ??
+          null;
+        const atual = await deps.votacaoService.obterVotacaoAtual();
         res.json({
           vencedor,
-          votacao: atual ? serializarVotacao(atual) : null,
+          votacao: atual ? await serializarVotacao(atual) : null,
         });
       } catch (erro) {
         next(erro);
@@ -454,7 +492,7 @@ export function criarApp(deps: AppDeps) {
     },
   );
 
-  // Middleware global de tratamento de erros (mesmo padrão do rpg-rest-api)
+  // Middleware global de tratamento de erros
   app.use((erro: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (erro instanceof Error) {
       const status = statusHttpParaErro(erro.message);

@@ -78,13 +78,13 @@ Deno.test("Portfólio: apenas organizador gerencia e bloqueia duplicados", async
   const { db, portfolioService, tokenOrg, tokenMembro } = await criarCenario();
   try {
     // Membro não pode adicionar filme
-    assert.throws(
+    await assert.rejects(
       () => portfolioService.adicionarFilme(tokenMembro, FILME_CIDADE_DE_DEUS),
       /Apenas organizadores/,
     );
 
     // Organizador adiciona com sucesso salvando sinopse, data e diretor
-    const salvo = portfolioService.adicionarFilme(
+    const salvo = await portfolioService.adicionarFilme(
       tokenOrg,
       FILME_CIDADE_DE_DEUS,
     );
@@ -95,19 +95,19 @@ Deno.test("Portfólio: apenas organizador gerencia e bloqueia duplicados", async
     assert.equal(salvo.status, "DISPONIVEL");
 
     // Não permite adicionar o mesmo filme duas vezes
-    assert.throws(
+    await assert.rejects(
       () => portfolioService.adicionarFilme(tokenOrg, FILME_CIDADE_DE_DEUS),
       /já está cadastrado/,
     );
 
     // Remover e reativar
-    const removido = portfolioService.removerFilme(tokenOrg, 598);
+    const removido = await portfolioService.removerFilme(tokenOrg, 598);
     assert.equal(removido.status, "REMOVIDO");
-    assert.equal(portfolioService.listarDisponiveis().length, 0);
+    assert.equal((await portfolioService.listarDisponiveis()).length, 0);
 
-    const reativado = portfolioService.reativarFilme(tokenOrg, 598);
+    const reativado = await portfolioService.reativarFilme(tokenOrg, 598);
     assert.equal(reativado.status, "DISPONIVEL");
-    assert.equal(portfolioService.listarDisponiveis().length, 1);
+    assert.equal((await portfolioService.listarDisponiveis()).length, 1);
   } finally {
     db.close();
   }
@@ -117,56 +117,58 @@ Deno.test("Portfólio + Votação: só indica filmes disponíveis e marca venced
   const { db, portfolioService, votacaoService, tokenOrg, tokenMembro } =
     await criarCenario();
   try {
-    portfolioService.adicionarFilme(tokenOrg, FILME_CIDADE_DE_DEUS);
-    portfolioService.adicionarFilme(tokenOrg, FILME_CENTRAL);
-    portfolioService.removerFilme(tokenOrg, FILME_CENTRAL.id);
+    await portfolioService.adicionarFilme(tokenOrg, FILME_CIDADE_DE_DEUS);
+    await portfolioService.adicionarFilme(tokenOrg, FILME_CENTRAL);
+    await portfolioService.removerFilme(tokenOrg, FILME_CENTRAL.id);
 
-    votacaoService.criarVotacao(tokenOrg);
+    await votacaoService.criarVotacao(tokenOrg);
 
     // Não pode indicar filme que não existe no portfólio
-    assert.throws(
+    await assert.rejects(
       () => votacaoService.indicarFilme(tokenMembro, 99999),
       /não está disponível no portfólio/,
     );
 
     // Não pode indicar filme com status REMOVIDO
-    assert.throws(
+    await assert.rejects(
       () => votacaoService.indicarFilme(tokenMembro, FILME_CENTRAL.id),
       /não está disponível no portfólio/,
     );
 
     // Pode indicar filme DISPONIVEL
-    const indicado = votacaoService.indicarFilme(
+    const indicado = await votacaoService.indicarFilme(
       tokenMembro,
       FILME_CIDADE_DE_DEUS.id,
     );
     assert.equal(indicado.id, FILME_CIDADE_DE_DEUS.id);
 
     // Encerra indicações, vota e encerra votação
-    votacaoService.encerrarIndicacoes(tokenOrg);
-    votacaoService.votar(
+    await votacaoService.encerrarIndicacoes(tokenOrg);
+    await votacaoService.votar(
       tokenMembro,
       FILME_CIDADE_DE_DEUS.id,
       "Obra-prima do cinema nacional",
     );
-    const vencedor = votacaoService.encerrarVotacao(tokenOrg);
+    const vencedor = await votacaoService.encerrarVotacao(tokenOrg);
     assert.equal(vencedor?.id, FILME_CIDADE_DE_DEUS.id);
 
     // Filme vencedor foi marcado automaticamente como EXIBIDO
-    const atualizado = portfolioService.buscarPorId(FILME_CIDADE_DE_DEUS.id);
+    const atualizado = await portfolioService.buscarPorId(
+      FILME_CIDADE_DE_DEUS.id,
+    );
     assert.equal(atualizado?.status, "EXIBIDO");
-    assert.equal(portfolioService.listarDisponiveis().length, 0);
+    assert.equal((await portfolioService.listarDisponiveis()).length, 0);
 
     // Em uma nova votação, filme EXIBIDO não pode ser indicado até ser reativado
-    votacaoService.criarVotacao(tokenOrg);
-    assert.throws(
+    await votacaoService.criarVotacao(tokenOrg);
+    await assert.rejects(
       () => votacaoService.indicarFilme(tokenMembro, FILME_CIDADE_DE_DEUS.id),
       /não está disponível no portfólio/,
     );
 
     // Organizador reativa e volta a ficar indicável
-    portfolioService.reativarFilme(tokenOrg, FILME_CIDADE_DE_DEUS.id);
-    const reindicado = votacaoService.indicarFilme(
+    await portfolioService.reativarFilme(tokenOrg, FILME_CIDADE_DE_DEUS.id);
+    const reindicado = await votacaoService.indicarFilme(
       tokenMembro,
       FILME_CIDADE_DE_DEUS.id,
     );
@@ -200,14 +202,14 @@ Deno.test("Portfólio: persiste filmes no SQLite entre reinícios", async () => 
         senha: "admin123",
       });
 
-      portfolio1.adicionarFilme(login.token, FILME_CENTRAL);
+      await portfolio1.adicionarFilme(login.token, FILME_CENTRAL);
       db1.close();
     }
 
     {
       const db2 = abrirBancoSqlite(tempFile);
       const portfolioRepo2 = criarPortfolioRepository(db2);
-      const filme = portfolioRepo2.buscarPorTmdbId(FILME_CENTRAL.id);
+      const filme = await portfolioRepo2.buscarPorTmdbId(FILME_CENTRAL.id);
       assert.ok(filme);
       assert.equal(filme.titulo, "Central do Brasil");
       assert.equal(filme.diretor, "Walter Salles");

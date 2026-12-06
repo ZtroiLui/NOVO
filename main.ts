@@ -120,14 +120,14 @@ async function main(): Promise<void> {
     while (executando) {
       if (tokenAtual) {
         try {
-          usuarioAtual = authService.obterUsuarioAutenticado(tokenAtual);
+          usuarioAtual = await authService.obterUsuarioAutenticado(tokenAtual);
         } catch {
           tokenAtual = null;
           usuarioAtual = null;
         }
       }
 
-      exibirMenu(usuarioAtual, votacaoService.obterVotacaoAtual());
+      exibirMenu(usuarioAtual, await votacaoService.obterVotacaoAtual());
       const opcao = Number(lerTexto("Selecione: "));
 
       try {
@@ -145,7 +145,7 @@ async function main(): Promise<void> {
             }
             case 2: {
               console.log("Portfólio de filmes disponíveis:");
-              exibirFilmesPortfolio(portfolioService.listarDisponiveis());
+              exibirFilmesPortfolio(await portfolioService.listarDisponiveis());
               break;
             }
             case 3: {
@@ -196,11 +196,11 @@ async function main(): Promise<void> {
           }
           case 2: {
             console.log("Portfólio de filmes disponíveis:");
-            exibirFilmesPortfolio(portfolioService.listarDisponiveis());
+            exibirFilmesPortfolio(await portfolioService.listarDisponiveis());
             break;
           }
           case 3: {
-            const disponiveis = portfolioService.listarDisponiveis();
+            const disponiveis = await portfolioService.listarDisponiveis();
             if (disponiveis.length === 0) {
               console.log(
                 "Não há filmes disponíveis no portfólio para indicar.",
@@ -212,12 +212,12 @@ async function main(): Promise<void> {
             const id = Number(
               lerTexto("Qual ID do filme do portfólio deseja indicar? "),
             );
-            const filme = votacaoService.indicarFilme(tokenAtual, id);
+            const filme = await votacaoService.indicarFilme(tokenAtual, id);
             console.log(`Filme "${filme.title}" indicado com sucesso!`);
             break;
           }
           case 4: {
-            const selecionados = votacaoService.listarSelecionados();
+            const selecionados = await votacaoService.listarSelecionados();
             if (selecionados.length === 0) {
               console.log(
                 "Nenhum filme sorteado para votação no momento.",
@@ -236,14 +236,14 @@ async function main(): Promise<void> {
             const justificativa = lerTexto(
               "Justifique por que este filme deve ser escolhido: ",
             );
-            votacaoService.votar(tokenAtual, idFilme, justificativa);
+            await votacaoService.votar(tokenAtual, idFilme, justificativa);
             console.log("Voto registrado com sucesso!");
             break;
           }
           case 5: {
-            const indicados = votacaoService.listarIndicados();
-            const selecionados = votacaoService.listarSelecionados();
-            const votos = votacaoService.listarVotos();
+            const indicados = await votacaoService.listarIndicados();
+            const selecionados = await votacaoService.listarSelecionados();
+            const votos = await votacaoService.listarVotos();
 
             if (indicados.length === 0) {
               console.log("Nenhum filme indicado.");
@@ -274,21 +274,23 @@ async function main(): Promise<void> {
             break;
           }
           case 6: {
-            authService.logout(tokenAtual);
+            await authService.logout(tokenAtual);
             tokenAtual = null;
             usuarioAtual = null;
             console.log("Logout realizado.");
             break;
           }
           case 7: {
-            const votacao = votacaoService.criarVotacao(tokenAtual);
+            const votacao = await votacaoService.criarVotacao(tokenAtual);
             console.log(
               `Votação #${votacao.id} criada e aberta para indicações!`,
             );
             break;
           }
           case 8: {
-            const sorteados = votacaoService.encerrarIndicacoes(tokenAtual);
+            const sorteados = await votacaoService.encerrarIndicacoes(
+              tokenAtual,
+            );
             console.log("Indicações encerradas! Opções sorteadas para votação:");
             for (const f of sorteados) {
               console.log(
@@ -298,7 +300,7 @@ async function main(): Promise<void> {
             break;
           }
           case 9: {
-            const vencedor = votacaoService.encerrarVotacao(tokenAtual);
+            const vencedor = await votacaoService.encerrarVotacao(tokenAtual);
             console.log(
               `Votação encerrada! Filme vencedor: ${
                 vencedor?.title ?? "nenhum filme"
@@ -310,7 +312,7 @@ async function main(): Promise<void> {
             const emailAlvo = lerTexto(
               "E-mail do membro a promover (@unifesp.br): ",
             );
-            const promovido = authService.promoverParaOrganizador(
+            const promovido = await authService.promoverParaOrganizador(
               tokenAtual,
               emailAlvo,
             );
@@ -324,7 +326,10 @@ async function main(): Promise<void> {
               lerTexto("Qual ID do filme no TMDB deseja adicionar ao portfólio? "),
             );
             const detalhes = await buscarDetalhesFilmePorId(id);
-            const salvo = portfolioService.adicionarFilme(tokenAtual, detalhes);
+            const salvo = await portfolioService.adicionarFilme(
+              tokenAtual,
+              detalhes,
+            );
             console.log(
               `Filme "${salvo.titulo}" (Dir.: ${
                 salvo.diretor ?? "N/A"
@@ -336,7 +341,10 @@ async function main(): Promise<void> {
             const id = Number(
               lerTexto("Qual ID do filme deseja remover do portfólio? "),
             );
-            const removido = portfolioService.removerFilme(tokenAtual, id);
+            const removido = await portfolioService.removerFilme(
+              tokenAtual,
+              id,
+            );
             console.log(
               `Filme "${removido.titulo}" marcado como ${removido.status}.`,
             );
@@ -346,7 +354,10 @@ async function main(): Promise<void> {
             const id = Number(
               lerTexto("Qual ID do filme deseja reativar no portfólio? "),
             );
-            const reativado = portfolioService.reativarFilme(tokenAtual, id);
+            const reativado = await portfolioService.reativarFilme(
+              tokenAtual,
+              id,
+            );
             console.log(
               `Filme "${reativado.titulo}" agora está ${reativado.status}.`,
             );
@@ -354,7 +365,7 @@ async function main(): Promise<void> {
           }
           case 14: {
             console.log("Histórico completo do portfólio:");
-            exibirFilmesPortfolio(portfolioService.listarTodos());
+            exibirFilmesPortfolio(await portfolioService.listarTodos());
             break;
           }
           case 0:

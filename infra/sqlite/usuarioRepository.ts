@@ -86,7 +86,7 @@ export function criarUsuarioRepository(db: DatabaseSync): UsuarioRepository {
   `);
 
   return {
-    criar(dados: NovoUsuarioInput): Usuario {
+    async criar(dados: NovoUsuarioInput): Promise<Usuario> {
       const row = stmtInserir.get(
         dados.nome,
         dados.email,
@@ -100,7 +100,7 @@ export function criarUsuarioRepository(db: DatabaseSync): UsuarioRepository {
       return rowParaUsuario(parseUsuarioRow(row));
     },
 
-    buscarPorEmail(email: string): UsuarioComCredenciais | null {
+    async buscarPorEmail(email: string): Promise<UsuarioComCredenciais | null> {
       const row = stmtBuscarPorEmail.get(email);
       if (!row) {
         return null;
@@ -112,7 +112,7 @@ export function criarUsuarioRepository(db: DatabaseSync): UsuarioRepository {
       };
     },
 
-    buscarPorId(id: number): Usuario | null {
+    async buscarPorId(id: number): Promise<Usuario | null> {
       const row = stmtBuscarPorId.get(id);
       if (!row) {
         return null;
@@ -120,7 +120,7 @@ export function criarUsuarioRepository(db: DatabaseSync): UsuarioRepository {
       return rowParaUsuario(parseUsuarioRow(row));
     },
 
-    atualizarPapel(id: number, papel: PapelUsuario): Usuario {
+    async atualizarPapel(id: number, papel: PapelUsuario): Promise<Usuario> {
       const row = stmtAtualizarPapel.get(papel, id);
       if (!row) {
         throw new Error("Usuário não encontrado para atualização de papel");

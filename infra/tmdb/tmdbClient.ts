@@ -1,3 +1,4 @@
+import process from "node:process";
 import type {
   FilmeBusca,
   FilmeDetalhesTmdb,
@@ -23,9 +24,9 @@ interface TmdbMovieDetailsResponse extends TmdbMovie {
 }
 
 function obterTmdbToken(): string {
-  const token = Deno.env.get("TMDB_TOKEN");
+  const token = process.env.TMDB_TOKEN;
   if (!token) {
-    throw new Error("Defina TMDB_TOKEN no arquivo .env");
+    throw new Error("Defina TMDB_TOKEN nas variáveis de ambiente");
   }
   return token;
 }

@@ -86,7 +86,7 @@ export function criarPortfolioRepository(db: DatabaseSync): PortfolioRepository 
   `);
 
   return {
-    criar(dados: NovoFilmePortfolioInput): FilmePortfolio {
+    async criar(dados: NovoFilmePortfolioInput): Promise<FilmePortfolio> {
       const row = stmtInserir.get(
         dados.tmdbId,
         dados.titulo,
@@ -105,7 +105,7 @@ export function criarPortfolioRepository(db: DatabaseSync): PortfolioRepository 
       return rowParaFilmePortfolio(row);
     },
 
-    buscarPorTmdbId(tmdbId: number): FilmePortfolio | null {
+    async buscarPorTmdbId(tmdbId: number): Promise<FilmePortfolio | null> {
       const row = stmtBuscarPorId.get(tmdbId);
       if (!row) {
         return null;
@@ -113,18 +113,18 @@ export function criarPortfolioRepository(db: DatabaseSync): PortfolioRepository 
       return rowParaFilmePortfolio(row);
     },
 
-    listar(filtroStatus?: StatusFilmePortfolio): FilmePortfolio[] {
+    async listar(filtroStatus?: StatusFilmePortfolio): Promise<FilmePortfolio[]> {
       const rows = filtroStatus
         ? stmtListarPorStatus.all(filtroStatus)
         : stmtListarTodos.all();
       return rows.map((row) => rowParaFilmePortfolio(row));
     },
 
-    atualizarStatus(
+    async atualizarStatus(
       tmdbId: number,
       status: StatusFilmePortfolio,
       atualizadoEm: Date,
-    ): FilmePortfolio {
+    ): Promise<FilmePortfolio> {
       const row = stmtAtualizarStatus.get(
         status,
         atualizadoEm.toISOString(),

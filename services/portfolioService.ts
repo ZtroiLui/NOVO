@@ -13,19 +13,22 @@ export interface PortfolioServiceDeps {
 }
 
 export interface PortfolioService {
-  adicionarFilme(token: string, filme: FilmeDetalhesTmdb): FilmePortfolio;
-  removerFilme(token: string, tmdbId: number): FilmePortfolio;
-  reativarFilme(token: string, tmdbId: number): FilmePortfolio;
-  listarDisponiveis(): FilmePortfolio[];
-  listarTodos(filtroStatus?: StatusFilmePortfolio): FilmePortfolio[];
-  buscarPorId(tmdbId: number): FilmePortfolio | null;
+  adicionarFilme(
+    token: string,
+    filme: FilmeDetalhesTmdb,
+  ): Promise<FilmePortfolio>;
+  removerFilme(token: string, tmdbId: number): Promise<FilmePortfolio>;
+  reativarFilme(token: string, tmdbId: number): Promise<FilmePortfolio>;
+  listarDisponiveis(): Promise<FilmePortfolio[]>;
+  listarTodos(filtroStatus?: StatusFilmePortfolio): Promise<FilmePortfolio[]>;
+  buscarPorId(tmdbId: number): Promise<FilmePortfolio | null>;
 }
 
 export function criarPortfolioService(
   deps: PortfolioServiceDeps,
 ): PortfolioService {
-  function exigirOrganizador(token: string) {
-    const usuario = deps.authService.obterUsuarioAutenticado(token);
+  async function exigirOrganizador(token: string) {
+    const usuario = await deps.authService.obterUsuarioAutenticado(token);
     if (!podeGerenciarPortfolio(usuario)) {
       throw new Error("Apenas organizadores podem gerenciar o portfólio");
     }
@@ -33,10 +36,13 @@ export function criarPortfolioService(
   }
 
   return {
-    adicionarFilme(token: string, filme: FilmeDetalhesTmdb): FilmePortfolio {
-      const organizador = exigirOrganizador(token);
+    async adicionarFilme(
+      token: string,
+      filme: FilmeDetalhesTmdb,
+    ): Promise<FilmePortfolio> {
+      const organizador = await exigirOrganizador(token);
 
-      const existente = deps.portfolioRepo.buscarPorTmdbId(filme.id);
+      const existente = await deps.portfolioRepo.buscarPorTmdbId(filme.id);
       if (existente) {
         if (existente.status === "REMOVIDO") {
           throw new Error(
@@ -47,7 +53,7 @@ export function criarPortfolioService(
       }
 
       const agora = new Date();
-      return deps.portfolioRepo.criar({
+      return await deps.portfolioRepo.criar({
         tmdbId: filme.id,
         titulo: filme.title.trim(),
         poster: filme.poster_path,
@@ -61,38 +67,50 @@ export function criarPortfolioService(
       });
     },
 
-    removerFilme(token: string, tmdbId: number): FilmePortfolio {
-      exigirOrganizador(token);
-      const existente = deps.portfolioRepo.buscarPorTmdbId(tmdbId);
+    async removerFilme(
+      token: string,
+      tmdbId: number,
+    ): Promise<FilmePortfolio> {
+      await exigirOrganizador(token);
+      const existente = await deps.portfolioRepo.buscarPorTmdbId(tmdbId);
       if (!existente) {
         throw new Error("Filme não encontrado no portfólio");
       }
-      return deps.portfolioRepo.atualizarStatus(tmdbId, "REMOVIDO", new Date());
+      return await deps.portfolioRepo.atualizarStatus(
+        tmdbId,
+        "REMOVIDO",
+        new Date(),
+      );
     },
 
-    reativarFilme(token: string, tmdbId: number): FilmePortfolio {
-      exigirOrganizador(token);
-      const existente = deps.portfolioRepo.buscarPorTmdbId(tmdbId);
+    async reativarFilme(
+      token: string,
+      tmdbId: number,
+    ): Promise<FilmePortfolio> {
+      await exigirOrganizador(token);
+      const existente = await deps.portfolioRepo.buscarPorTmdbId(tmdbId);
       if (!existente) {
         throw new Error("Filme não encontrado no portfólio");
       }
-      return deps.portfolioRepo.atualizarStatus(
+      return await deps.portfolioRepo.atualizarStatus(
         tmdbId,
         "DISPONIVEL",
         new Date(),
       );
     },
 
-    listarDisponiveis(): FilmePortfolio[] {
-      return deps.portfolioRepo.listar("DISPONIVEL");
+    async listarDisponiveis(): Promise<FilmePortfolio[]> {
+      return await deps.portfolioRepo.listar("DISPONIVEL");
     },
 
-    listarTodos(filtroStatus?: StatusFilmePortfolio): FilmePortfolio[] {
-      return deps.portfolioRepo.listar(filtroStatus);
+    async listarTodos(
+      filtroStatus?: StatusFilmePortfolio,
+    ): Promise<FilmePortfolio[]> {
+      return await deps.portfolioRepo.listar(filtroStatus);
     },
 
-    buscarPorId(tmdbId: number): FilmePortfolio | null {
-      return deps.portfolioRepo.buscarPorTmdbId(tmdbId);
+    async buscarPorId(tmdbId: number): Promise<FilmePortfolio | null> {
+      return await deps.portfolioRepo.buscarPorTmdbId(tmdbId);
     },
   };
 }

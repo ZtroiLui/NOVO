@@ -42,7 +42,7 @@ export function criarSessaoRepository(db: DatabaseSync): SessaoRepository {
   `);
 
   return {
-    criar(sessao: Sessao): void {
+    async criar(sessao: Sessao): Promise<void> {
       stmtInserir.run(
         sessao.token,
         sessao.userId,
@@ -52,7 +52,7 @@ export function criarSessaoRepository(db: DatabaseSync): SessaoRepository {
       );
     },
 
-    buscarPorToken(token: string): Sessao | null {
+    async buscarPorToken(token: string): Promise<Sessao | null> {
       const row = stmtBuscarPorToken.get(token);
       if (!row) {
         return null;
@@ -60,7 +60,7 @@ export function criarSessaoRepository(db: DatabaseSync): SessaoRepository {
       return parseSessaoRow(row);
     },
 
-    revogarPorToken(token: string, revogadaEm: Date): void {
+    async revogarPorToken(token: string, revogadaEm: Date): Promise<void> {
       stmtRevogarPorToken.run(revogadaEm.toISOString(), token);
     },
   };
