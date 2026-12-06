@@ -5,6 +5,7 @@ import { AuthProvider } from "@/context/AuthContext";
 import { CadastroPage } from "@/pages/CadastroPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { PortfolioPage } from "@/pages/PortfolioPage";
+import { VotacaoPage } from "@/pages/VotacaoPage";
 
 function EmConstrucao({ titulo }: { titulo: string }) {
   return (
@@ -27,10 +28,7 @@ export function App() {
           <Navbar />
           <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
             <Routes>
-              <Route
-                path="/"
-                element={<EmConstrucao titulo="Votação da Semana" />}
-              />
+              <Route path="/" element={<VotacaoPage />} />
               <Route path="/portfolio" element={<PortfolioPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/cadastro" element={<CadastroPage />} />
