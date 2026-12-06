@@ -9,3 +9,7 @@ web/tsconfig.tsbuildinfo
 
 .vercel
 .env.local
+
+.vercel
+.env*
+api/index.mjs

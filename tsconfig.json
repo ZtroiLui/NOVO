@@ -16,6 +16,6 @@
     "infra/tmdb/**/*.ts",
     "infra/prisma/**/*.ts",
     "api/_app.ts",
-    "api/index.ts"
+    "api/_vercel.ts"
   ]
 }
