@@ -64,6 +64,12 @@ export class Urna implements RegistroVotos<Voto> {
     return [...this.votos];
   }
 
+  restaurarEstado(votos: readonly Voto[], ativa: boolean): void {
+    this.votos.length = 0;
+    this.votos.push(...votos);
+    this.ativa = ativa;
+  }
+
   getMaisVotado(): TmdbMovie | undefined {
     const apuracao = new Map<number, { filme: TmdbMovie; nVotos: number }>();
 
@@ -132,6 +138,21 @@ export class Indicacao implements RegistroVotos<IndicacaoFilme> {
 
   getFilmeSelecionado(id: number): TmdbMovie | undefined {
     return this.selecionados.find((f) => f.id === id);
+  }
+
+  getNSelecionados(): number {
+    return this.nSelecionados;
+  }
+
+  restaurarEstado(
+    indicados: readonly IndicacaoFilme[],
+    selecionados: readonly TmdbMovie[],
+    ativa: boolean,
+  ): void {
+    this.indicados.length = 0;
+    this.indicados.push(...indicados);
+    this.selecionados = [...selecionados];
+    this.ativa = ativa;
   }
 
   /** Encerra as indicações e sorteia aleatoriamente até nSelecionados filmes (Fisher-Yates). */
@@ -243,5 +264,24 @@ export class VotacaoSemanal {
 
   filmeVencedor(): TmdbMovie | undefined {
     return this.urnaVotacao.getMaisVotado();
+  }
+
+  getNSelecionados(): number {
+    return this.urnaIndicacao.getNSelecionados();
+  }
+
+  restaurarEstado(
+    status: StatusVotacao,
+    indicados: readonly IndicacaoFilme[],
+    selecionados: readonly TmdbMovie[],
+    votos: readonly Voto[],
+  ): void {
+    this.status = status;
+    this.urnaIndicacao.restaurarEstado(
+      indicados,
+      selecionados,
+      status === "INDICACAO",
+    );
+    this.urnaVotacao.restaurarEstado(votos, status !== "ENCERRADA");
   }
 }

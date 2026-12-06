@@ -4,6 +4,11 @@ import type {
 } from "./portfolio.ts";
 import type { Sessao } from "./sessao.ts";
 import type { PapelUsuario, Usuario } from "./usuario.ts";
+import type {
+  IndicacaoFilme,
+  VotacaoSemanal,
+  Voto,
+} from "./votacaoSemanal.ts";
 
 export interface UsuarioComCredenciais {
   readonly usuario: Usuario;
@@ -53,4 +58,14 @@ export interface PortfolioRepository {
     status: StatusFilmePortfolio,
     atualizadoEm: Date,
   ): FilmePortfolio;
+}
+
+export interface VotacaoRepository {
+  criar(nSelecionados: number, criadaEm: Date): VotacaoSemanal;
+  buscarAtual(): VotacaoSemanal | null;
+  listarHistorico(): VotacaoSemanal[];
+  registrarIndicacao(votacaoId: number, indicacao: IndicacaoFilme): void;
+  salvarSorteio(votacaoId: number, idsSelecionados: readonly number[]): void;
+  registrarVoto(votacaoId: number, voto: Voto): void;
+  encerrar(votacaoId: number): void;
 }
