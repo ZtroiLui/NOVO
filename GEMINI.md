@@ -15,7 +15,7 @@
 
 ## Arquitetura e Pastas
 - `domain/` — Tipos discriminados (`Usuario = Membro | Organizador`), validações, contratos de repositório e regras puras.
-- `services/` — Casos de uso agnósticos (`authService`, `votacaoService`) prontos para CLI e futura API Web.
+- `services/` — Casos de uso agnósticos (`authService`, `portfolioService`, `votacaoService`) prontos para CLI e futura API Web.
 - `infra/` — Implementações de I/O (`sqlite/`, `crypto/`, `tmdb/`).
 - `main.ts` — Entrypoint da CLI atual.
 - `tests/` — Testes automatizados com `Deno.test` e `node:assert/strict`.
@@ -25,5 +25,5 @@
 - Evitar uso de `any`. Se utilizar, justifique.
 - Evitar herança de classes. Preferir composição, interfaces/tipos e funções.
 - Separação de papéis: cadastro público cria sempre `Membro`; apenas `Organizador` cria/encerra votações e promove membros.
-- Escopo de persistência atual: usuários e sessões ficam no SQLite; `VotacaoSemanal` permanece em memória.
+- Escopo de persistência atual: usuários, sessões, portfólio de filmes e `VotacaoSemanal` ficam persistidos no SQLite.
 - Responder sempre em português.
