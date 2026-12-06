@@ -1,28 +1,38 @@
 import assert from "node:assert/strict";
-import type { TmdbMovie } from "../domain/filme.ts";
+import type { FilmeDetalhesTmdb } from "../domain/filme.ts";
 import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
+import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
 import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
 import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
 import { criarAuthService } from "../services/authService.ts";
+import { criarPortfolioService } from "../services/portfolioService.ts";
 import { criarVotacaoService } from "../services/votacaoService.ts";
 
 function criarAmbienteEmMemoria(duracaoSessaoMs?: number) {
   const db = abrirBancoSqlite(":memory:");
   const usuarioRepo = criarUsuarioRepository(db);
   const sessaoRepo = criarSessaoRepository(db);
+  const portfolioRepo = criarPortfolioRepository(db);
   const authService = criarAuthService({
     usuarioRepo,
     sessaoRepo,
     duracaoSessaoMs,
   });
-  const votacaoService = criarVotacaoService(authService);
-  return { db, authService, votacaoService };
+  const portfolioService = criarPortfolioService({
+    authService,
+    portfolioRepo,
+  });
+  const votacaoService = criarVotacaoService(authService, portfolioRepo);
+  return { db, authService, portfolioService, votacaoService };
 }
 
-const FILME_EXEMPLO: TmdbMovie = {
+const FILME_EXEMPLO: FilmeDetalhesTmdb = {
   id: 550,
   title: "Clube da Luta",
   poster_path: "/poster.jpg",
+  overview: "Um homem entediado encontra um vendedor de sabão.",
+  release_date: "1999-10-15",
+  director: "David Fincher",
 };
 
 Deno.test("Cadastro exige e-mail institucional @unifesp.br e senha mínima", async () => {
@@ -174,7 +184,8 @@ Deno.test("Persistência real em arquivo SQLite entre reinícios", async () => {
 });
 
 Deno.test("Separação de papéis: Membro vs Organizador e promoção", async () => {
-  const { db, authService, votacaoService } = criarAmbienteEmMemoria();
+  const { db, authService, portfolioService, votacaoService } =
+    criarAmbienteEmMemoria();
   try {
     const organizador = await authService.garantirOrganizadorInicial({
       nome: "Coordenação",
@@ -212,14 +223,33 @@ Deno.test("Separação de papéis: Membro vs Organizador e promoção", async ()
       /Apenas organizadores/,
     );
 
-    // Organizador cria votação
+    // Organizador cadastra filme no portfólio e cria votação
+    portfolioService.adicionarFilme(loginOrg.token, FILME_EXEMPLO);
     const votacao = votacaoService.criarVotacao(loginOrg.token);
     assert.equal(votacao.estaAberta(), true);
+    assert.equal(votacao.getStatus(), "INDICACAO");
 
-    // Membro e Organizador podem indicar e votar
-    votacaoService.indicarFilme(loginMembro.token, FILME_EXEMPLO);
-    votacaoService.votar(loginMembro.token, FILME_EXEMPLO.id);
-    votacaoService.votar(loginOrg.token, FILME_EXEMPLO.id);
+    // Membro indica filme do portfólio; apenas organizador encerra indicações e sorteia opções
+    votacaoService.indicarFilme(loginMembro.token, FILME_EXEMPLO.id);
+    assert.throws(
+      () => votacaoService.encerrarIndicacoes(loginMembro.token),
+      /Apenas organizadores/,
+    );
+    const sorteados = votacaoService.encerrarIndicacoes(loginOrg.token);
+    assert.equal(sorteados.length, 1);
+    assert.equal(votacao.getStatus(), "VOTACAO");
+
+    // Membro e Organizador podem votar com justificativa
+    votacaoService.votar(
+      loginMembro.token,
+      FILME_EXEMPLO.id,
+      "Clássico excelente para debate",
+    );
+    votacaoService.votar(
+      loginOrg.token,
+      FILME_EXEMPLO.id,
+      "Ótima fotografia e roteiro",
+    );
 
     // Membro não pode encerrar votação
     assert.throws(
@@ -237,6 +267,7 @@ Deno.test("Separação de papéis: Membro vs Organizador e promoção", async ()
     const vencedor = votacaoService.encerrarVotacao(loginMembro.token);
     assert.equal(vencedor?.id, FILME_EXEMPLO.id);
     assert.equal(votacao.estaAberta(), false);
+    assert.equal(votacao.getStatus(), "ENCERRADA");
   } finally {
     db.close();
   }

@@ -37,6 +37,20 @@ export function abrirBancoSqlite(dbPath: string): DatabaseSync {
       revogada_em TEXT,
       FOREIGN KEY (user_id) REFERENCES usuarios(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS portfolio_filmes (
+      tmdb_id INTEGER PRIMARY KEY,
+      titulo TEXT NOT NULL,
+      poster TEXT,
+      sinopse TEXT NOT NULL,
+      data_lancamento TEXT,
+      diretor TEXT,
+      status TEXT NOT NULL CHECK (status IN ('DISPONIVEL', 'EXIBIDO', 'REMOVIDO')),
+      adicionado_por_id INTEGER NOT NULL,
+      adicionado_em TEXT NOT NULL,
+      atualizado_em TEXT NOT NULL,
+      FOREIGN KEY (adicionado_por_id) REFERENCES usuarios(id)
+    );
   `);
 
   return db;

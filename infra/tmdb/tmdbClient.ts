@@ -1,10 +1,25 @@
-import type { FilmeBusca, TmdbMovie } from "../../domain/filme.ts";
+import type {
+  FilmeBusca,
+  FilmeDetalhesTmdb,
+  TmdbMovie,
+} from "../../domain/filme.ts";
 
 const BASE_URL = "https://api.themoviedb.org/3";
 const IMAGE_URL = "https://image.tmdb.org/t/p/w500";
 
 interface TmdbSearchResponse {
   results: TmdbMovie[];
+}
+
+interface TmdbMovieDetailsResponse extends TmdbMovie {
+  overview?: string;
+  release_date?: string;
+  credits?: {
+    crew?: Array<{
+      job?: string;
+      name?: string;
+    }>;
+  };
 }
 
 function obterTmdbToken(): string {
@@ -63,5 +78,39 @@ export async function buscarFilmesId(id: number): Promise<TmdbMovie> {
     id: dados.id,
     title: dados.title,
     poster_path: dados.poster_path ? `${IMAGE_URL}${dados.poster_path}` : null,
+  };
+}
+
+// Busca os detalhes completos do filme no TMDB, incluindo o diretor via credits
+export async function buscarDetalhesFilmePorId(
+  id: number,
+): Promise<FilmeDetalhesTmdb> {
+  const token = obterTmdbToken();
+  const url =
+    `${BASE_URL}/movie/${id}?language=pt-BR&append_to_response=credits`;
+
+  const resposta = await fetch(url, {
+    method: "GET",
+    headers: {
+      accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!resposta.ok) {
+    throw new Error(`Erro TMDB: ${resposta.status}`);
+  }
+
+  const dados = (await resposta.json()) as TmdbMovieDetailsResponse;
+  const diretor = dados.credits?.crew?.find((p) => p.job === "Director")?.name ??
+    null;
+
+  return {
+    id: dados.id,
+    title: dados.title,
+    poster_path: dados.poster_path ? `${IMAGE_URL}${dados.poster_path}` : null,
+    overview: dados.overview?.trim() ?? "",
+    release_date: dados.release_date?.trim() ? dados.release_date : null,
+    director: diretor,
   };
 }

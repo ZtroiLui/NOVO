@@ -1,22 +1,53 @@
+import type { FilmePortfolio } from "./domain/portfolio.ts";
 import { ehOrganizador, type Usuario } from "./domain/usuario.ts";
+import type { VotacaoSemanal } from "./domain/votacaoSemanal.ts";
 import { abrirBancoSqlite } from "./infra/sqlite/database.ts";
+import { criarPortfolioRepository } from "./infra/sqlite/portfolioRepository.ts";
 import { criarSessaoRepository } from "./infra/sqlite/sessaoRepository.ts";
 import { criarUsuarioRepository } from "./infra/sqlite/usuarioRepository.ts";
-import { buscarFilmes, buscarFilmesId } from "./infra/tmdb/tmdbClient.ts";
+import {
+  buscarDetalhesFilmePorId,
+  buscarFilmes,
+} from "./infra/tmdb/tmdbClient.ts";
 import { criarAuthService } from "./services/authService.ts";
+import { criarPortfolioService } from "./services/portfolioService.ts";
 import { criarVotacaoService } from "./services/votacaoService.ts";
 
 function lerTexto(mensagem: string): string {
   return prompt(mensagem) ?? "";
 }
 
-function exibirMenu(usuario: Usuario | null): void {
+function exibirFilmesPortfolio(filmes: FilmePortfolio[]): void {
+  if (filmes.length === 0) {
+    console.log("Nenhum filme encontrado no portfólio.");
+    return;
+  }
+
+  for (const f of filmes) {
+    const diretor = f.diretor ?? "Diretor não informado";
+    const data = f.dataLancamento ?? "Data não informada";
+    const sinopse = f.sinopse.length > 100
+      ? `${f.sinopse.slice(0, 100)}...`
+      : f.sinopse || "Sem sinopse";
+
+    console.log(
+      `  [${f.tmdbId}] ${f.titulo} (${data}) — Dir.: ${diretor} [${f.status}]`,
+    );
+    console.log(`      Sinopse: ${sinopse}`);
+  }
+}
+
+function exibirMenu(
+  usuario: Usuario | null,
+  votacaoAtual: VotacaoSemanal | null,
+): void {
   console.log("\n=== Filmático ===");
   if (!usuario) {
     console.log("Status: Não autenticado");
     console.log(" 1. Buscar um filme (TMDB)");
-    console.log(" 2. Cadastrar (Membro)");
-    console.log(" 3. Login");
+    console.log(" 2. Ver portfólio de filmes disponíveis");
+    console.log(" 3. Cadastrar (Membro)");
+    console.log(" 4. Login");
     console.log(" 0. Sair");
     return;
   }
@@ -24,15 +55,28 @@ function exibirMenu(usuario: Usuario | null): void {
   console.log(
     `Logado como: ${usuario.nome} (${usuario.email}) [${usuario.papel}]`,
   );
+  if (votacaoAtual) {
+    console.log(
+      `Votação atual: #${votacaoAtual.id} [${votacaoAtual.getStatus()}]`,
+    );
+  } else {
+    console.log("Votação atual: nenhuma criada");
+  }
   console.log(" 1. Buscar um filme (TMDB)");
-  console.log(" 2. Indicar filme");
-  console.log(" 3. Votar em um filme");
-  console.log(" 4. Listar filmes indicados");
-  console.log(" 5. Logout");
+  console.log(" 2. Ver portfólio de filmes disponíveis");
+  console.log(" 3. Indicar filme (do portfólio)");
+  console.log(" 4. Votar em um filme (com justificativa)");
+  console.log(" 5. Listar filmes indicados / selecionados e votos");
+  console.log(" 6. Logout");
   if (ehOrganizador(usuario)) {
-    console.log(" 6. Criar uma votação");
-    console.log(" 7. Encerrar a votação");
-    console.log(" 8. Promover membro a organizador");
+    console.log(" 7. Criar uma votação");
+    console.log(" 8. Encerrar indicações e sortear opções");
+    console.log(" 9. Encerrar a votação");
+    console.log("10. Promover membro a organizador");
+    console.log("11. Adicionar filme ao portfólio (por ID do TMDB)");
+    console.log("12. Remover filme do portfólio");
+    console.log("13. Reativar filme no portfólio");
+    console.log("14. Ver histórico completo do portfólio");
   }
   console.log(" 0. Sair");
 }
@@ -43,8 +87,13 @@ async function main(): Promise<void> {
 
   const usuarioRepo = criarUsuarioRepository(db);
   const sessaoRepo = criarSessaoRepository(db);
+  const portfolioRepo = criarPortfolioRepository(db);
   const authService = criarAuthService({ usuarioRepo, sessaoRepo });
-  const votacaoService = criarVotacaoService(authService);
+  const portfolioService = criarPortfolioService({
+    authService,
+    portfolioRepo,
+  });
+  const votacaoService = criarVotacaoService(authService, portfolioRepo);
 
   const adminEmail = Deno.env.get("ADMIN_EMAIL");
   const adminSenha = Deno.env.get("ADMIN_SENHA");
@@ -72,7 +121,7 @@ async function main(): Promise<void> {
         }
       }
 
-      exibirMenu(usuarioAtual);
+      exibirMenu(usuarioAtual, votacaoService.obterVotacaoAtual());
       const opcao = Number(lerTexto("Selecione: "));
 
       try {
@@ -89,6 +138,11 @@ async function main(): Promise<void> {
               break;
             }
             case 2: {
+              console.log("Portfólio de filmes disponíveis:");
+              exibirFilmesPortfolio(portfolioService.listarDisponiveis());
+              break;
+            }
+            case 3: {
               const nome = lerTexto("Nome completo: ");
               const email = lerTexto("E-mail institucional (@unifesp.br): ");
               const senha = lerTexto("Senha (mínimo 6 caracteres): ");
@@ -102,7 +156,7 @@ async function main(): Promise<void> {
               );
               break;
             }
-            case 3: {
+            case 4: {
               const email = lerTexto("E-mail (@unifesp.br): ");
               const senha = lerTexto("Senha: ");
               const login = await authService.login({ email, senha });
@@ -135,21 +189,37 @@ async function main(): Promise<void> {
             break;
           }
           case 2: {
-            const id = Number(
-              lerTexto("Qual id do filme você deseja indicar? "),
-            );
-            const filme = await buscarFilmesId(id);
-            votacaoService.indicarFilme(tokenAtual, filme);
-            console.log(`Filme "${filme.title}" indicado com sucesso!`);
+            console.log("Portfólio de filmes disponíveis:");
+            exibirFilmesPortfolio(portfolioService.listarDisponiveis());
             break;
           }
           case 3: {
-            const indicados = votacaoService.listarIndicados();
-            if (indicados.length === 0) {
-              console.log("Nenhum filme indicado na votação atual.");
+            const disponiveis = portfolioService.listarDisponiveis();
+            if (disponiveis.length === 0) {
+              console.log(
+                "Não há filmes disponíveis no portfólio para indicar.",
+              );
               break;
             }
-            for (const f of indicados) {
+            console.log("Filmes disponíveis no portfólio:");
+            exibirFilmesPortfolio(disponiveis);
+            const id = Number(
+              lerTexto("Qual ID do filme do portfólio deseja indicar? "),
+            );
+            const filme = votacaoService.indicarFilme(tokenAtual, id);
+            console.log(`Filme "${filme.title}" indicado com sucesso!`);
+            break;
+          }
+          case 4: {
+            const selecionados = votacaoService.listarSelecionados();
+            if (selecionados.length === 0) {
+              console.log(
+                "Nenhum filme sorteado para votação no momento.",
+              );
+              break;
+            }
+            console.log("Opções sorteadas para votação:");
+            for (const f of selecionados) {
               console.log(
                 `${f.id}: ${f.title} → ${f.poster_path ?? "sem poster"}`,
               );
@@ -157,40 +227,80 @@ async function main(): Promise<void> {
             const idFilme = Number(
               lerTexto("Em qual filme deseja votar? (Id) "),
             );
-            votacaoService.votar(tokenAtual, idFilme);
+            const justificativa = lerTexto(
+              "Justifique por que este filme deve ser escolhido: ",
+            );
+            votacaoService.votar(tokenAtual, idFilme, justificativa);
             console.log("Voto registrado com sucesso!");
             break;
           }
-          case 4: {
+          case 5: {
             const indicados = votacaoService.listarIndicados();
+            const selecionados = votacaoService.listarSelecionados();
+            const votos = votacaoService.listarVotos();
+
             if (indicados.length === 0) {
               console.log("Nenhum filme indicado.");
               break;
             }
+            console.log("Filmes indicados:");
             for (const f of indicados) {
               console.log(
-                `${f.id}: ${f.title} → ${f.poster_path ?? "sem poster"}`,
+                `  ${f.id}: ${f.title} → ${f.poster_path ?? "sem poster"}`,
               );
+            }
+            if (selecionados.length > 0) {
+              console.log("Opções sorteadas para votação:");
+              for (const f of selecionados) {
+                console.log(
+                  `  ${f.id}: ${f.title} → ${f.poster_path ?? "sem poster"}`,
+                );
+              }
+            }
+            if (votos.length > 0) {
+              console.log("Votos e justificativas:");
+              for (const v of votos) {
+                console.log(
+                  `  Usuário #${v.userId} votou em "${v.filme.title}": "${v.justificativa}"`,
+                );
+              }
             }
             break;
           }
-          case 5: {
+          case 6: {
             authService.logout(tokenAtual);
             tokenAtual = null;
             usuarioAtual = null;
             console.log("Logout realizado.");
             break;
           }
-          case 6: {
-            const votacao = votacaoService.criarVotacao(tokenAtual);
-            console.log(`Votação #${votacao.id} criada e aberta!`);
-            break;
-          }
           case 7: {
-            votacaoService.encerrarVotacao(tokenAtual);
+            const votacao = votacaoService.criarVotacao(tokenAtual);
+            console.log(
+              `Votação #${votacao.id} criada e aberta para indicações!`,
+            );
             break;
           }
           case 8: {
+            const sorteados = votacaoService.encerrarIndicacoes(tokenAtual);
+            console.log("Indicações encerradas! Opções sorteadas para votação:");
+            for (const f of sorteados) {
+              console.log(
+                `  ${f.id}: ${f.title} → ${f.poster_path ?? "sem poster"}`,
+              );
+            }
+            break;
+          }
+          case 9: {
+            const vencedor = votacaoService.encerrarVotacao(tokenAtual);
+            console.log(
+              `Votação encerrada! Filme vencedor: ${
+                vencedor?.title ?? "nenhum filme"
+              }`,
+            );
+            break;
+          }
+          case 10: {
             const emailAlvo = lerTexto(
               "E-mail do membro a promover (@unifesp.br): ",
             );
@@ -201,6 +311,44 @@ async function main(): Promise<void> {
             console.log(
               `${promovido.nome} (${promovido.email}) agora é organizador.`,
             );
+            break;
+          }
+          case 11: {
+            const id = Number(
+              lerTexto("Qual ID do filme no TMDB deseja adicionar ao portfólio? "),
+            );
+            const detalhes = await buscarDetalhesFilmePorId(id);
+            const salvo = portfolioService.adicionarFilme(tokenAtual, detalhes);
+            console.log(
+              `Filme "${salvo.titulo}" (Dir.: ${
+                salvo.diretor ?? "N/A"
+              }) adicionado ao portfólio!`,
+            );
+            break;
+          }
+          case 12: {
+            const id = Number(
+              lerTexto("Qual ID do filme deseja remover do portfólio? "),
+            );
+            const removido = portfolioService.removerFilme(tokenAtual, id);
+            console.log(
+              `Filme "${removido.titulo}" marcado como ${removido.status}.`,
+            );
+            break;
+          }
+          case 13: {
+            const id = Number(
+              lerTexto("Qual ID do filme deseja reativar no portfólio? "),
+            );
+            const reativado = portfolioService.reativarFilme(tokenAtual, id);
+            console.log(
+              `Filme "${reativado.titulo}" agora está ${reativado.status}.`,
+            );
+            break;
+          }
+          case 14: {
+            console.log("Histórico completo do portfólio:");
+            exibirFilmesPortfolio(portfolioService.listarTodos());
             break;
           }
           case 0:

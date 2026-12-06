@@ -1,4 +1,9 @@
-import { type VotacaoSemanal, Voto } from "./votacaoSemanal.ts";
+import type { TmdbMovie } from "./filme.ts";
+import {
+  IndicacaoFilme,
+  type VotacaoSemanal,
+  Voto,
+} from "./votacaoSemanal.ts";
 
 export type PapelUsuario = "membro" | "organizador";
 
@@ -72,15 +77,28 @@ export function podePromoverUsuarios(usuario: Usuario): boolean {
   return ehOrganizador(usuario);
 }
 
-/** Gera um voto validando que o filme pertence aos indicados da votação. */
+export function podeGerenciarPortfolio(usuario: Usuario): boolean {
+  return ehOrganizador(usuario);
+}
+
+/** Gera uma indicação de filme associada ao usuário. */
+export function gerarIndicacao(
+  usuario: Usuario,
+  filme: TmdbMovie,
+): IndicacaoFilme {
+  return new IndicacaoFilme(usuario.id, filme);
+}
+
+/** Gera um voto validando que o filme pertence às opções sorteadas da votação. */
 export function gerarVoto(
   usuario: Usuario,
   filmeId: number,
+  justificativa: string,
   votacao: VotacaoSemanal,
 ): Voto {
-  const filme = votacao.getFilmeIndicado(filmeId);
+  const filme = votacao.getFilmeSelecionado(filmeId);
   if (filme === undefined) {
-    throw new Error("Filme indicado não encontrado");
+    throw new Error("Filme não encontrado entre as opções sorteadas");
   }
-  return new Voto(usuario.id, filme);
+  return new Voto(usuario.id, filme, justificativa);
 }
