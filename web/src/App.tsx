@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AuthProvider } from "@/context/AuthContext";
 import { CadastroPage } from "@/pages/CadastroPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { PortfolioPage } from "@/pages/PortfolioPage";
 
 function EmConstrucao({ titulo }: { titulo: string }) {
   return (
@@ -30,10 +31,7 @@ export function App() {
                 path="/"
                 element={<EmConstrucao titulo="Votação da Semana" />}
               />
-              <Route
-                path="/portfolio"
-                element={<EmConstrucao titulo="Portfólio de Filmes" />}
-              />
+              <Route path="/portfolio" element={<PortfolioPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/cadastro" element={<CadastroPage />} />
               <Route
