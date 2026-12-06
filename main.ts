@@ -5,6 +5,7 @@ import { abrirBancoSqlite } from "./infra/sqlite/database.ts";
 import { criarPortfolioRepository } from "./infra/sqlite/portfolioRepository.ts";
 import { criarSessaoRepository } from "./infra/sqlite/sessaoRepository.ts";
 import { criarUsuarioRepository } from "./infra/sqlite/usuarioRepository.ts";
+import { criarVotacaoRepository } from "./infra/sqlite/votacaoRepository.ts";
 import {
   buscarDetalhesFilmePorId,
   buscarFilmes,
@@ -88,12 +89,17 @@ async function main(): Promise<void> {
   const usuarioRepo = criarUsuarioRepository(db);
   const sessaoRepo = criarSessaoRepository(db);
   const portfolioRepo = criarPortfolioRepository(db);
+  const votacaoRepo = criarVotacaoRepository(db);
   const authService = criarAuthService({ usuarioRepo, sessaoRepo });
   const portfolioService = criarPortfolioService({
     authService,
     portfolioRepo,
   });
-  const votacaoService = criarVotacaoService(authService, portfolioRepo);
+  const votacaoService = criarVotacaoService({
+    authService,
+    portfolioRepo,
+    votacaoRepo,
+  });
 
   const adminEmail = Deno.env.get("ADMIN_EMAIL");
   const adminSenha = Deno.env.get("ADMIN_SENHA");

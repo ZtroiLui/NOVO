@@ -4,6 +4,7 @@ import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
 import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
 import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
 import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
+import { criarVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
 import { criarAuthService } from "../services/authService.ts";
 import { criarPortfolioService } from "../services/portfolioService.ts";
 import { criarVotacaoService } from "../services/votacaoService.ts";
@@ -13,6 +14,7 @@ function criarAmbienteEmMemoria(duracaoSessaoMs?: number) {
   const usuarioRepo = criarUsuarioRepository(db);
   const sessaoRepo = criarSessaoRepository(db);
   const portfolioRepo = criarPortfolioRepository(db);
+  const votacaoRepo = criarVotacaoRepository(db);
   const authService = criarAuthService({
     usuarioRepo,
     sessaoRepo,
@@ -22,7 +24,11 @@ function criarAmbienteEmMemoria(duracaoSessaoMs?: number) {
     authService,
     portfolioRepo,
   });
-  const votacaoService = criarVotacaoService(authService, portfolioRepo);
+  const votacaoService = criarVotacaoService({
+    authService,
+    portfolioRepo,
+    votacaoRepo,
+  });
   return { db, authService, portfolioService, votacaoService };
 }
 
@@ -237,7 +243,7 @@ Deno.test("Separação de papéis: Membro vs Organizador e promoção", async ()
     );
     const sorteados = votacaoService.encerrarIndicacoes(loginOrg.token);
     assert.equal(sorteados.length, 1);
-    assert.equal(votacao.getStatus(), "VOTACAO");
+    assert.equal(votacaoService.obterVotacaoAtual()?.getStatus(), "VOTACAO");
 
     // Membro e Organizador podem votar com justificativa
     votacaoService.votar(
@@ -266,8 +272,9 @@ Deno.test("Separação de papéis: Membro vs Organizador e promoção", async ()
 
     const vencedor = votacaoService.encerrarVotacao(loginMembro.token);
     assert.equal(vencedor?.id, FILME_EXEMPLO.id);
-    assert.equal(votacao.estaAberta(), false);
-    assert.equal(votacao.getStatus(), "ENCERRADA");
+    const votacaoFinal = votacaoService.obterVotacaoAtual();
+    assert.equal(votacaoFinal?.estaAberta(), false);
+    assert.equal(votacaoFinal?.getStatus(), "ENCERRADA");
   } finally {
     db.close();
   }

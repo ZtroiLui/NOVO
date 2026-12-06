@@ -3,7 +3,10 @@ import {
   filmePodeSerIndicado,
   filmePortfolioParaTmdbMovie,
 } from "../domain/portfolio.ts";
-import type { PortfolioRepository } from "../domain/repositorios.ts";
+import type {
+  PortfolioRepository,
+  VotacaoRepository,
+} from "../domain/repositorios.ts";
 import {
   gerarIndicacao,
   gerarVoto,
@@ -15,6 +18,12 @@ import {
   type Voto,
 } from "../domain/votacaoSemanal.ts";
 import type { AuthService } from "./authService.ts";
+
+export interface VotacaoServiceDeps {
+  readonly authService: AuthService;
+  readonly portfolioRepo: PortfolioRepository;
+  readonly votacaoRepo: VotacaoRepository;
+}
 
 export interface VotacaoService {
   criarVotacao(token: string, nSelecionados?: number): VotacaoSemanal;
@@ -28,22 +37,18 @@ export interface VotacaoService {
   listarIndicados(): readonly TmdbMovie[];
   listarSelecionados(): readonly TmdbMovie[];
   listarVotos(): readonly Voto[];
+  listarHistorico(): VotacaoSemanal[];
   obterVotacaoAtual(): VotacaoSemanal | null;
 }
 
-/** Cria o serviço de votação semanal (em memória) integrado ao portfólio de filmes. */
-export function criarVotacaoService(
-  authService: AuthService,
-  portfolioRepo: PortfolioRepository,
-): VotacaoService {
-  let nVotacaoFeitas = 0;
-  let votacaoAtual: VotacaoSemanal | null = null;
-
-  function exigirVotacaoExistente(): VotacaoSemanal {
-    if (votacaoAtual === null) {
+/** Cria o serviço de votação semanal persistido no SQLite e integrado ao portfólio. */
+export function criarVotacaoService(deps: VotacaoServiceDeps): VotacaoService {
+  function exigirVotacaoExistente(): { votacao: VotacaoSemanal; id: number } {
+    const votacao = deps.votacaoRepo.buscarAtual();
+    if (votacao === null || votacao.id === null) {
       throw new Error("Votação não existe");
     }
-    return votacaoAtual;
+    return { votacao, id: votacao.id };
   }
 
   return {
@@ -51,40 +56,48 @@ export function criarVotacaoService(
       token: string,
       nSelecionados: number = MAX_SELECIONADOS_PADRAO,
     ): VotacaoSemanal {
-      const usuario = authService.obterUsuarioAutenticado(token);
+      const usuario = deps.authService.obterUsuarioAutenticado(token);
       if (!podeGerenciarVotacao(usuario)) {
         throw new Error("Apenas organizadores podem criar votações");
       }
-      nVotacaoFeitas++;
-      votacaoAtual = new VotacaoSemanal(nVotacaoFeitas, nSelecionados);
-      return votacaoAtual;
+      return deps.votacaoRepo.criar(nSelecionados, new Date());
     },
 
     encerrarIndicacoes(
       token: string,
       sorteador?: () => number,
     ): readonly TmdbMovie[] {
-      const usuario = authService.obterUsuarioAutenticado(token);
+      const usuario = deps.authService.obterUsuarioAutenticado(token);
       if (!podeGerenciarVotacao(usuario)) {
         throw new Error("Apenas organizadores podem encerrar indicações");
       }
-      const votacao = exigirVotacaoExistente();
-      return votacao.encerrarIndicacoes(sorteador);
+      const { votacao, id } = exigirVotacaoExistente();
+      const sorteados = votacao.encerrarIndicacoes(sorteador);
+      deps.votacaoRepo.salvarSorteio(
+        id,
+        sorteados.map((f) => f.id),
+      );
+      return sorteados;
     },
 
     encerrarVotacao(token: string): TmdbMovie | undefined {
-      const usuario = authService.obterUsuarioAutenticado(token);
+      const usuario = deps.authService.obterUsuarioAutenticado(token);
       if (!podeGerenciarVotacao(usuario)) {
         throw new Error("Apenas organizadores podem encerrar votações");
       }
-      const votacao = exigirVotacaoExistente();
+      const { votacao, id } = exigirVotacaoExistente();
       const vencedor = votacao.encerrar();
+      deps.votacaoRepo.encerrar(id);
 
       // Marca automaticamente o filme vencedor como EXIBIDO no portfólio
       if (vencedor) {
-        const noPortfolio = portfolioRepo.buscarPorTmdbId(vencedor.id);
+        const noPortfolio = deps.portfolioRepo.buscarPorTmdbId(vencedor.id);
         if (noPortfolio) {
-          portfolioRepo.atualizarStatus(vencedor.id, "EXIBIDO", new Date());
+          deps.portfolioRepo.atualizarStatus(
+            vencedor.id,
+            "EXIBIDO",
+            new Date(),
+          );
         }
       }
 
@@ -92,10 +105,10 @@ export function criarVotacaoService(
     },
 
     indicarFilme(token: string, tmdbId: number): TmdbMovie {
-      const usuario = authService.obterUsuarioAutenticado(token);
-      const votacao = exigirVotacaoExistente();
+      const usuario = deps.authService.obterUsuarioAutenticado(token);
+      const { votacao, id } = exigirVotacaoExistente();
 
-      const filmeNoPortfolio = portfolioRepo.buscarPorTmdbId(tmdbId);
+      const filmeNoPortfolio = deps.portfolioRepo.buscarPorTmdbId(tmdbId);
       if (!filmeNoPortfolio || !filmePodeSerIndicado(filmeNoPortfolio)) {
         throw new Error(
           "Filme não está disponível no portfólio para indicação",
@@ -105,39 +118,39 @@ export function criarVotacaoService(
       const filme = filmePortfolioParaTmdbMovie(filmeNoPortfolio);
       const indicacao = gerarIndicacao(usuario, filme);
       votacao.indicarFilme(indicacao);
+      deps.votacaoRepo.registrarIndicacao(id, indicacao);
       return filme;
     },
 
     votar(token: string, filmeId: number, justificativa: string): void {
-      const usuario = authService.obterUsuarioAutenticado(token);
-      const votacao = exigirVotacaoExistente();
+      const usuario = deps.authService.obterUsuarioAutenticado(token);
+      const { votacao, id } = exigirVotacaoExistente();
       const voto = gerarVoto(usuario, filmeId, justificativa, votacao);
       votacao.registrarVoto(voto);
+      deps.votacaoRepo.registrarVoto(id, voto);
     },
 
     listarIndicados(): readonly TmdbMovie[] {
-      if (votacaoAtual === null) {
-        return [];
-      }
-      return votacaoAtual.getIndicados();
+      const votacao = deps.votacaoRepo.buscarAtual();
+      return votacao ? votacao.getIndicados() : [];
     },
 
     listarSelecionados(): readonly TmdbMovie[] {
-      if (votacaoAtual === null) {
-        return [];
-      }
-      return votacaoAtual.getSelecionados();
+      const votacao = deps.votacaoRepo.buscarAtual();
+      return votacao ? votacao.getSelecionados() : [];
     },
 
     listarVotos(): readonly Voto[] {
-      if (votacaoAtual === null) {
-        return [];
-      }
-      return votacaoAtual.getVotos();
+      const votacao = deps.votacaoRepo.buscarAtual();
+      return votacao ? votacao.getVotos() : [];
+    },
+
+    listarHistorico(): VotacaoSemanal[] {
+      return deps.votacaoRepo.listarHistorico();
     },
 
     obterVotacaoAtual(): VotacaoSemanal | null {
-      return votacaoAtual;
+      return deps.votacaoRepo.buscarAtual();
     },
   };
 }

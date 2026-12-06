@@ -4,6 +4,7 @@ import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
 import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
 import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
 import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
+import { criarVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
 import { criarAuthService } from "../services/authService.ts";
 import { criarPortfolioService } from "../services/portfolioService.ts";
 import { criarVotacaoService } from "../services/votacaoService.ts";
@@ -31,13 +32,18 @@ async function criarCenario() {
   const usuarioRepo = criarUsuarioRepository(db);
   const sessaoRepo = criarSessaoRepository(db);
   const portfolioRepo = criarPortfolioRepository(db);
+  const votacaoRepo = criarVotacaoRepository(db);
 
   const authService = criarAuthService({ usuarioRepo, sessaoRepo });
   const portfolioService = criarPortfolioService({
     authService,
     portfolioRepo,
   });
-  const votacaoService = criarVotacaoService(authService, portfolioRepo);
+  const votacaoService = criarVotacaoService({
+    authService,
+    portfolioRepo,
+    votacaoRepo,
+  });
 
   await authService.garantirOrganizadorInicial({
     nome: "Organizador",
