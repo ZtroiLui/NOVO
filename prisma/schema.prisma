@@ -1,0 +1,96 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Usuario {
+  id        Int      @id @default(autoincrement())
+  nome      String
+  email     String   @unique
+  senhaHash String   @map("senha_hash")
+  papel     String   // "membro" | "organizador"
+  criadoEm  DateTime @map("criado_em")
+
+  sessoes    Sessao[]
+  filmes     PortfolioFilme[]
+  indicacoes VotacaoIndicacao[]
+  votos      VotacaoVoto[]
+
+  @@map("usuarios")
+}
+
+model Sessao {
+  token      String    @id
+  userId     Int       @map("user_id")
+  criadaEm   DateTime  @map("criada_em")
+  expiraEm   DateTime  @map("expira_em")
+  revogadaEm DateTime? @map("revogada_em")
+
+  usuario Usuario @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessoes")
+}
+
+model PortfolioFilme {
+  tmdbId          Int      @id @map("tmdb_id")
+  titulo          String
+  poster          String?
+  sinopse         String
+  dataLancamento  String?  @map("data_lancamento")
+  diretor         String?
+  status          String   // "DISPONIVEL" | "EXIBIDO" | "REMOVIDO"
+  adicionadoPorId Int      @map("adicionado_por_id")
+  adicionadoEm    DateTime @map("adicionado_em")
+  atualizadoEm    DateTime @map("atualizado_em")
+
+  adicionadoPor Usuario            @relation(fields: [adicionadoPorId], references: [id])
+  indicacoes    VotacaoIndicacao[]
+  votos         VotacaoVoto[]
+
+  @@map("portfolio_filmes")
+}
+
+model Votacao {
+  id            Int      @id @default(autoincrement())
+  status        String   // "INDICACAO" | "VOTACAO" | "ENCERRADA"
+  nSelecionados Int      @map("n_selecionados")
+  criadaEm      DateTime @map("criada_em")
+
+  indicacoes VotacaoIndicacao[]
+  votos      VotacaoVoto[]
+
+  @@map("votacoes")
+}
+
+model VotacaoIndicacao {
+  votacaoId   Int     @map("votacao_id")
+  userId      Int     @map("user_id")
+  tmdbId      Int     @map("tmdb_id")
+  selecionado Boolean @default(false)
+
+  votacao Votacao        @relation(fields: [votacaoId], references: [id], onDelete: Cascade)
+  usuario Usuario        @relation(fields: [userId], references: [id])
+  filme   PortfolioFilme @relation(fields: [tmdbId], references: [tmdbId])
+
+  @@id([votacaoId, userId])
+  @@unique([votacaoId, tmdbId])
+  @@map("votacao_indicacoes")
+}
+
+model VotacaoVoto {
+  votacaoId     Int    @map("votacao_id")
+  userId        Int    @map("user_id")
+  tmdbId        Int    @map("tmdb_id")
+  justificativa String
+
+  votacao Votacao        @relation(fields: [votacaoId], references: [id], onDelete: Cascade)
+  usuario Usuario        @relation(fields: [userId], references: [id])
+  filme   PortfolioFilme @relation(fields: [tmdbId], references: [tmdbId])
+
+  @@id([votacaoId, userId])
+  @@map("votacao_votos")
+}

@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "domain/**/*.ts",
+    "services/**/*.ts",
+    "infra/crypto/**/*.ts",
+    "infra/tmdb/**/*.ts",
+    "infra/prisma/**/*.ts",
+    "api/app.ts",
+    "api/index.ts"
+  ]
+}
