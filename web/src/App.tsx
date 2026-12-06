@@ -1,24 +1,11 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AuthProvider } from "@/context/AuthContext";
+import { AdminPage } from "@/pages/AdminPage";
 import { CadastroPage } from "@/pages/CadastroPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { PortfolioPage } from "@/pages/PortfolioPage";
 import { VotacaoPage } from "@/pages/VotacaoPage";
-
-function EmConstrucao({ titulo }: { titulo: string }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{titulo}</CardTitle>
-      </CardHeader>
-      <CardContent className="text-brown">
-        Página em construção para a próxima etapa.
-      </CardContent>
-    </Card>
-  );
-}
 
 export function App() {
   return (
@@ -32,10 +19,7 @@ export function App() {
               <Route path="/portfolio" element={<PortfolioPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/cadastro" element={<CadastroPage />} />
-              <Route
-                path="/admin"
-                element={<EmConstrucao titulo="Painel do Organizador" />}
-              />
+              <Route path="/admin" element={<AdminPage />} />
             </Routes>
           </main>
         </div>
