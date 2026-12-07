@@ -71,6 +71,29 @@ export function abrirBancoSqlite(dbPath: string): DatabaseSync {
       FOREIGN KEY (tmdb_id) REFERENCES portfolio_filmes(tmdb_id)
     );
 
+    CREATE TABLE IF NOT EXISTS jornal_publicacoes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      autor_id INTEGER NOT NULL,
+      texto TEXT NOT NULL,
+      pai_id INTEGER,
+      criada_em TEXT NOT NULL,
+      FOREIGN KEY (autor_id) REFERENCES usuarios(id),
+      FOREIGN KEY (pai_id) REFERENCES jornal_publicacoes(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS jornal_publicacoes_autor_id_idx
+      ON jornal_publicacoes(autor_id, id);
+    CREATE INDEX IF NOT EXISTS jornal_publicacoes_pai_id_idx
+      ON jornal_publicacoes(pai_id, id);
+
+    CREATE TABLE IF NOT EXISTS jornal_imagens (
+      publicacao_id INTEGER NOT NULL,
+      ordem INTEGER NOT NULL,
+      conteudo BLOB NOT NULL,
+      PRIMARY KEY (publicacao_id, ordem),
+      FOREIGN KEY (publicacao_id) REFERENCES jornal_publicacoes(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS votacao_votos (
       votacao_id INTEGER NOT NULL,
       user_id INTEGER NOT NULL,

@@ -20,6 +20,8 @@ model Usuario {
   indicacoes VotacaoIndicacao[]
   votos      VotacaoVoto[]
 
+  publicacoes JornalPublicacao[]
+
   @@map("usuarios")
 }
 
@@ -93,4 +95,31 @@ model VotacaoVoto {
 
   @@id([votacaoId, userId])
   @@map("votacao_votos")
+}
+
+model JornalPublicacao {
+  id       Int      @id @default(autoincrement())
+  autorId  Int      @map("autor_id")
+  texto    String
+  paiId    Int?     @map("pai_id")
+  criadaEm DateTime @map("criada_em")
+
+  autor     Usuario           @relation(fields: [autorId], references: [id])
+  pai       JornalPublicacao? @relation("JornalRespostas", fields: [paiId], references: [id], onDelete: Cascade)
+  respostas JornalPublicacao[] @relation("JornalRespostas")
+  imagens   JornalImagem[]
+
+  @@index([autorId, id])
+  @@index([paiId, id])
+  @@map("jornal_publicacoes")
+}
+
+model JornalImagem {
+  publicacaoId Int   @map("publicacao_id")
+  ordem        Int
+  conteudo     Bytes
+  publicacao   JornalPublicacao @relation(fields: [publicacaoId], references: [id], onDelete: Cascade)
+
+  @@id([publicacaoId, ordem])
+  @@map("jornal_imagens")
 }
