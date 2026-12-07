@@ -1,0 +1,87 @@
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+/**
+ * Abre o banco SQLite (arquivo local ou :memory:), ativa chaves estrangeiras
+ * e garante a existência do schema de usuários e sessões.
+ */
+export function abrirBancoSqlite(dbPath: string): DatabaseSync {
+  if (dbPath !== ":memory:") {
+    const dir = dirname(dbPath);
+    if (dir && dir !== ".") {
+      Deno.mkdirSync(dir, { recursive: true });
+    }
+  }
+
+  const db = new DatabaseSync(dbPath);
+  db.exec("PRAGMA foreign_keys = ON;");
+  if (dbPath !== ":memory:") {
+    db.exec("PRAGMA journal_mode = WAL;");
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS usuarios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nome TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      senha_hash TEXT NOT NULL,
+      papel TEXT NOT NULL CHECK (papel IN ('membro', 'organizador')),
+      criado_em TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessoes (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      criada_em TEXT NOT NULL,
+      expira_em TEXT NOT NULL,
+      revogada_em TEXT,
+      FOREIGN KEY (user_id) REFERENCES usuarios(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS portfolio_filmes (
+      tmdb_id INTEGER PRIMARY KEY,
+      titulo TEXT NOT NULL,
+      poster TEXT,
+      sinopse TEXT NOT NULL,
+      data_lancamento TEXT,
+      diretor TEXT,
+      status TEXT NOT NULL CHECK (status IN ('DISPONIVEL', 'EXIBIDO', 'REMOVIDO')),
+      adicionado_por_id INTEGER NOT NULL,
+      adicionado_em TEXT NOT NULL,
+      atualizado_em TEXT NOT NULL,
+      FOREIGN KEY (adicionado_por_id) REFERENCES usuarios(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS votacoes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      status TEXT NOT NULL CHECK (status IN ('INDICACAO', 'VOTACAO', 'ENCERRADA')),
+      n_selecionados INTEGER NOT NULL,
+      criada_em TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS votacao_indicacoes (
+      votacao_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      tmdb_id INTEGER NOT NULL,
+      selecionado INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (votacao_id, user_id),
+      UNIQUE (votacao_id, tmdb_id),
+      FOREIGN KEY (votacao_id) REFERENCES votacoes(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES usuarios(id),
+      FOREIGN KEY (tmdb_id) REFERENCES portfolio_filmes(tmdb_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS votacao_votos (
+      votacao_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      tmdb_id INTEGER NOT NULL,
+      justificativa TEXT NOT NULL,
+      PRIMARY KEY (votacao_id, user_id),
+      FOREIGN KEY (votacao_id) REFERENCES votacoes(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES usuarios(id),
+      FOREIGN KEY (tmdb_id) REFERENCES portfolio_filmes(tmdb_id)
+    );
+  `);
+
+  return db;
+}

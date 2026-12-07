@@ -1,0 +1,12 @@
+data
+*.db
+*.db-wal
+*.db-shm
+.env
+tests
+main.ts
+api/server.ts
+infra/sqlite
+deno.json
+deno.lock
+GEMINI.md

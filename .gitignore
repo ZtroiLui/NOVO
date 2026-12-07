@@ -1,2 +1,15 @@
 ﻿node_modules
+web/dist
 .env
+data/
+*.db
+*.db-wal
+*.db-shm
+web/tsconfig.tsbuildinfo
+
+.vercel
+.env.local
+
+.vercel
+.env*
+api/index.mjs
