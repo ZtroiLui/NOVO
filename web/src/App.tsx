@@ -1,3 +1,5 @@
+
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
 import { AuthProvider } from "@/context/AuthContext";
 import { AdminPage } from "@/pages/AdminPage";

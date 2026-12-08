@@ -20,5 +20,12 @@
     "esbuild": "^0.28.2",
     "prisma": "6.19.0",
     "typescript": "^5.8.3"
+  },
+  "allowScripts": {
+    "@prisma/client@6.19.0": true,
+    "@prisma/engines@6.19.0": true,
+    "deno@2.9.6": true,
+    "esbuild@0.28.2": true,
+    "prisma@6.19.0": true
   }
 }
