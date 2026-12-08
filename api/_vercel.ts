@@ -2,11 +2,13 @@ import process from "node:process";
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
 import { prisma } from "../infra/prisma/client.ts";
+import { criarPrismaJornalRepository } from "../infra/prisma/jornalRepository.ts";
 import { criarPrismaPortfolioRepository } from "../infra/prisma/portfolioRepository.ts";
 import { criarPrismaSessaoRepository } from "../infra/prisma/sessaoRepository.ts";
 import { criarPrismaUsuarioRepository } from "../infra/prisma/usuarioRepository.ts";
 import { criarPrismaVotacaoRepository } from "../infra/prisma/votacaoRepository.ts";
 import { criarAuthService } from "../services/authService.ts";
+import { criarJornalService } from "../services/jornalService.ts";
 import { criarPortfolioService } from "../services/portfolioService.ts";
 import { criarVotacaoService } from "../services/votacaoService.ts";
 import { criarApp } from "./_app.ts";
@@ -15,6 +17,7 @@ const usuarioRepo = criarPrismaUsuarioRepository(prisma);
 const sessaoRepo = criarPrismaSessaoRepository(prisma);
 const portfolioRepo = criarPrismaPortfolioRepository(prisma);
 const votacaoRepo = criarPrismaVotacaoRepository(prisma);
+const jornalRepo = criarPrismaJornalRepository(prisma);
 
 const authService = criarAuthService({ usuarioRepo, sessaoRepo });
 const portfolioService = criarPortfolioService({ authService, portfolioRepo });
@@ -22,6 +25,11 @@ const votacaoService = criarVotacaoService({
   authService,
   portfolioRepo,
   votacaoRepo,
+});
+const jornalService = criarJornalService({
+  authService,
+  usuarioRepo,
+  jornalRepo,
 });
 
 let adminInicialPromise: Promise<void> | null = null;
@@ -66,6 +74,7 @@ rootApp.use(
     authService,
     portfolioService,
     votacaoService,
+    jornalService,
     usuarioRepo,
   }),
 );

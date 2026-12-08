@@ -1,63 +1,213 @@
-import type { DatabaseSync } from "node:sqlite";
-import type { FiltroJornal, JornalRepository, PublicacaoJornal } from "../../domain/jornal.ts";
+import {
+  type FiltroJornal,
+  type JornalRepository,
+  MAX_BYTES_IMAGEM,
+  MAX_IMAGENS_JORNAL,
+  type PerfilJornal,
+  type PublicacaoJornal,
+  TAMANHO_PAGINA_JORNAL,
+  validarTextoJornal,
+} from "../domain/jornal.ts";
+import type { UsuarioRepository } from "../domain/repositorios.ts";
+import type { AuthService } from "./authService.ts";
 
-const SELECT = `SELECT p.id, p.autor_id, p.texto, p.pai_id, p.criada_em,
-  u.nome, u.papel,
-  (SELECT COUNT(*) FROM jornal_imagens i WHERE i.publicacao_id = p.id) AS quantidade_imagens,
-  (SELECT COUNT(*) FROM jornal_publicacoes r WHERE r.pai_id = p.id) AS quantidade_respostas
-  FROM jornal_publicacoes p JOIN usuarios u ON u.id = p.autor_id`;
+const PREFIXO_JPEG_DATA_URL = "data:image/jpeg;base64,";
+const BASE64_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
 
-function converter(row: Record<string, unknown>): PublicacaoJornal {
-  if (row.papel !== "membro" && row.papel !== "organizador") throw new Error("Papel de usuário inválido no banco.");
-  return {
-    id: Number(row.id),
-    autor: { id: Number(row.autor_id), nome: String(row.nome), papel: row.papel },
-    texto: String(row.texto),
-    paiId: row.pai_id === null ? null : Number(row.pai_id),
-    criadaEm: new Date(String(row.criada_em)),
-    quantidadeImagens: Number(row.quantidade_imagens),
-    quantidadeRespostas: Number(row.quantidade_respostas),
-  };
+export class ErroJornal extends Error {
+  readonly status: number;
+
+  constructor(status: number, mensagem: string) {
+    super(mensagem);
+    this.name = "ErroJornal";
+    this.status = status;
+  }
 }
 
-export function criarJornalRepository(db: DatabaseSync): JornalRepository {
-  function buscar(id: number): PublicacaoJornal | null {
-    const row = db.prepare(`${SELECT} WHERE p.id = ?`).get(id);
-    return row ? converter(row) : null;
+export interface EntradaPublicacaoJornal {
+  readonly texto?: unknown;
+  readonly imagens?: unknown;
+}
+
+export interface PaginaJornal {
+  readonly publicacoes: PublicacaoJornal[];
+  readonly proximoCursor: number | null;
+}
+
+export interface DiscussaoJornal extends PaginaJornal {
+  readonly publicacao: PublicacaoJornal;
+}
+
+export interface PerfilComJornal extends PaginaJornal {
+  readonly perfil: PerfilJornal;
+}
+
+export interface JornalServiceDeps {
+  readonly authService: AuthService;
+  readonly usuarioRepo: UsuarioRepository;
+  readonly jornalRepo: JornalRepository;
+}
+
+export interface JornalService {
+  publicar(
+    token: string,
+    entrada: EntradaPublicacaoJornal,
+    paiId?: number,
+  ): Promise<PublicacaoJornal>;
+  listarJornal(antes?: number): Promise<PaginaJornal>;
+  obterDiscussao(id: number, antes?: number): Promise<DiscussaoJornal>;
+  obterPerfil(id: number, antes?: number): Promise<PerfilComJornal>;
+  obterImagem(publicacaoId: number, ordem: number): Promise<Uint8Array>;
+}
+
+function decodificarImagemJpeg(valor: unknown): Uint8Array {
+  if (typeof valor !== "string" || !valor.startsWith(PREFIXO_JPEG_DATA_URL)) {
+    throw new ErroJornal(400, "Envie apenas fotos no formato JPEG.");
+  }
+
+  const base64 = valor.slice(PREFIXO_JPEG_DATA_URL.length);
+  if (!base64 || base64.length % 4 !== 0 || !BASE64_REGEX.test(base64)) {
+    throw new ErroJornal(400, "Foto JPEG inválida.");
+  }
+
+  let binaria: string;
+  try {
+    binaria = atob(base64);
+  } catch {
+    throw new ErroJornal(400, "Foto JPEG inválida.");
+  }
+
+  if (binaria.length === 0 || binaria.length > MAX_BYTES_IMAGEM) {
+    throw new ErroJornal(400, "Cada foto deve ter até 250 KB.");
+  }
+
+  const bytes = new Uint8Array(binaria.length);
+  for (let i = 0; i < binaria.length; i++) {
+    bytes[i] = binaria.charCodeAt(i);
+  }
+
+  // Confere a assinatura SOI de arquivos JPEG (FF D8 FF).
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw new ErroJornal(400, "Foto JPEG inválida.");
+  }
+
+  return bytes;
+}
+
+function validarImagens(valor: unknown): Uint8Array[] {
+  if (valor === undefined) return [];
+  if (!Array.isArray(valor)) {
+    throw new ErroJornal(400, "Lista de fotos inválida.");
+  }
+  if (valor.length > MAX_IMAGENS_JORNAL) {
+    throw new ErroJornal(400, `Você pode enviar até ${MAX_IMAGENS_JORNAL} fotos.`);
+  }
+  return valor.map(decodificarImagemJpeg);
+}
+
+function validarTexto(valor: unknown): string {
+  if (valor === undefined) return "";
+  try {
+    return validarTextoJornal(valor);
+  } catch (erro) {
+    throw new ErroJornal(400, erro instanceof Error ? erro.message : "Texto inválido.");
+  }
+}
+
+/** Cria o serviço de aplicação do Jornal do Filmático via composição. */
+export function criarJornalService(deps: JornalServiceDeps): JornalService {
+  async function paginar(filtro: Omit<FiltroJornal, "limite">): Promise<PaginaJornal> {
+    const itens = await deps.jornalRepo.listar({
+      ...filtro,
+      limite: TAMANHO_PAGINA_JORNAL + 1,
+    });
+    const temMais = itens.length > TAMANHO_PAGINA_JORNAL;
+    const publicacoes = temMais ? itens.slice(0, TAMANHO_PAGINA_JORNAL) : itens;
+    const ultimo = publicacoes[publicacoes.length - 1];
+    return {
+      publicacoes,
+      proximoCursor: temMais && ultimo ? ultimo.id : null,
+    };
   }
 
   return {
-    async criar(dados) {
-      db.exec("BEGIN");
+    async publicar(
+      token: string,
+      entrada: EntradaPublicacaoJornal,
+      paiId?: number,
+    ): Promise<PublicacaoJornal> {
+      let autorId: number;
       try {
-        const resultado = db.prepare(`INSERT INTO jornal_publicacoes (autor_id, texto, pai_id, criada_em) VALUES (?, ?, ?, ?)`)
-          .run(dados.autorId, dados.texto, dados.paiId, dados.criadaEm.toISOString());
-        const id = Number(resultado.lastInsertRowid);
-        const inserir = db.prepare("INSERT INTO jornal_imagens (publicacao_id, ordem, conteudo) VALUES (?, ?, ?)");
-        dados.imagens.forEach((imagem, ordem) => inserir.run(id, ordem, imagem));
-        const publicacao = buscar(id);
-        if (!publicacao) throw new Error("Falha ao recuperar publicação criada.");
-        db.exec("COMMIT");
-        return publicacao;
+        const autor = await deps.authService.obterUsuarioAutenticado(token);
+        autorId = autor.id;
       } catch (erro) {
-        db.exec("ROLLBACK");
-        throw erro;
+        throw new ErroJornal(
+          401,
+          erro instanceof Error ? erro.message : "Sessão inválida ou expirada.",
+        );
       }
+
+      if (paiId !== undefined) {
+        const pai = await deps.jornalRepo.buscar(paiId);
+        if (!pai) {
+          throw new ErroJornal(404, "Publicação não encontrada.");
+        }
+        if (pai.paiId !== null) {
+          throw new ErroJornal(400, "Não é possível responder a uma resposta.");
+        }
+      }
+
+      const texto = validarTexto(entrada.texto);
+      const imagens = validarImagens(entrada.imagens);
+      if (!texto && imagens.length === 0) {
+        throw new ErroJornal(400, "Escreva um texto ou adicione pelo menos uma foto.");
+      }
+
+      return await deps.jornalRepo.criar({
+        autorId,
+        texto,
+        paiId: paiId ?? null,
+        criadaEm: new Date(),
+        imagens,
+      });
     },
-    async buscar(id) { return buscar(id); },
-    async listar(filtro: FiltroJornal) {
-      const condicoes: string[] = [];
-      const valores: number[] = [];
-      if (filtro.autorId !== undefined) { condicoes.push("p.autor_id = ?"); valores.push(filtro.autorId); }
-      if (filtro.paiId === null) condicoes.push("p.pai_id IS NULL");
-      else if (filtro.paiId !== undefined) { condicoes.push("p.pai_id = ?"); valores.push(filtro.paiId); }
-      if (filtro.antesId !== undefined) { condicoes.push("p.id < ?"); valores.push(filtro.antesId); }
-      const where = condicoes.length ? ` WHERE ${condicoes.join(" AND ")}` : "";
-      return db.prepare(`${SELECT}${where} ORDER BY p.id DESC LIMIT ?`).all(...valores, filtro.limite).map(converter);
+
+    async listarJornal(antes?: number): Promise<PaginaJornal> {
+      return await paginar({ paiId: null, antesId: antes });
     },
-    async buscarImagem(publicacaoId, ordem) {
-      const row = db.prepare("SELECT conteudo FROM jornal_imagens WHERE publicacao_id = ? AND ordem = ?").get(publicacaoId, ordem);
-      return row?.conteudo instanceof Uint8Array ? row.conteudo : null;
+
+    async obterDiscussao(id: number, antes?: number): Promise<DiscussaoJornal> {
+      const publicacao = await deps.jornalRepo.buscar(id);
+      if (!publicacao) {
+        throw new ErroJornal(404, "Publicação não encontrada.");
+      }
+      const pagina = await paginar({ paiId: id, antesId: antes });
+      return { publicacao, ...pagina };
+    },
+
+    async obterPerfil(id: number, antes?: number): Promise<PerfilComJornal> {
+      const usuario = await deps.usuarioRepo.buscarPorId(id);
+      if (!usuario) {
+        throw new ErroJornal(404, "Usuário não encontrado.");
+      }
+      const pagina = await paginar({ autorId: id, antesId: antes });
+      return {
+        perfil: {
+          id: usuario.id,
+          nome: usuario.nome,
+          papel: usuario.papel,
+          criadoEm: usuario.criadoEm,
+        },
+        ...pagina,
+      };
+    },
+
+    async obterImagem(publicacaoId: number, ordem: number): Promise<Uint8Array> {
+      const imagem = await deps.jornalRepo.buscarImagem(publicacaoId, ordem);
+      if (!imagem) {
+        throw new ErroJornal(404, "Imagem não encontrada.");
+      }
+      return imagem;
     },
   };
 }

@@ -12,8 +12,10 @@ import {
   buscarFilmes,
 } from "../infra/tmdb/tmdbClient.ts";
 import type { AuthService } from "../services/authService.ts";
+import type { JornalService } from "../services/jornalService.ts";
 import type { PortfolioService } from "../services/portfolioService.ts";
 import type { VotacaoService } from "../services/votacaoService.ts";
+import { criarJornalRouter } from "./jornalRoute.ts";
 
 export interface TmdbApiProvider {
   buscarFilmes(nome: string): Promise<FilmeBusca[]>;
@@ -24,6 +26,7 @@ export interface AppDeps {
   readonly authService: AuthService;
   readonly portfolioService: PortfolioService;
   readonly votacaoService: VotacaoService;
+  readonly jornalService?: JornalService;
   readonly usuarioRepo?: UsuarioRepository;
   readonly tmdb?: TmdbApiProvider;
 }
@@ -92,6 +95,10 @@ export function criarApp(deps: AppDeps) {
     }
     next();
   });
+
+  if (deps.jornalService) {
+    app.use("/api/jornal", criarJornalRouter(deps.jornalService));
+  }
 
   app.use(express.json());
 
