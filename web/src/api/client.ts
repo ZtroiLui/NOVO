@@ -53,6 +53,52 @@ export interface VotacaoDTO {
   vencedor: TmdbMovie | null;
 }
 
+export interface AutorJornalDTO {
+  id: number;
+  nome: string;
+  papel: PapelUsuario;
+}
+
+export interface PerfilJornalDTO extends AutorJornalDTO {
+  criadoEm: string;
+}
+
+export interface PublicacaoJornalDTO {
+  id: number;
+  autor: AutorJornalDTO;
+  texto: string;
+  paiId: number | null;
+  criadaEm: string;
+  quantidadeImagens: number;
+  quantidadeRespostas: number;
+}
+
+export interface PaginaJornalDTO {
+  publicacoes: PublicacaoJornalDTO[];
+  proximoCursor: number | null;
+}
+
+export interface DiscussaoJornalDTO extends PaginaJornalDTO {
+  publicacao: PublicacaoJornalDTO;
+}
+
+export interface PerfilComJornalDTO extends PaginaJornalDTO {
+  perfil: PerfilJornalDTO;
+}
+
+export interface NovaPublicacaoDTO {
+  texto: string;
+  imagens: string[];
+}
+
+function queryJornal(antes?: number) {
+  return antes === undefined ? "" : `?antes=${antes}`;
+}
+
+export function urlImagemJornal(id: number, ordem: number) {
+  return `${API_BASE}/jornal/${id}/imagens/${ordem}`;
+}
+
 const API_BASE = import.meta.env.VITE_API_URL ?? "/api";
 const TOKEN_STORAGE_KEY = "filmatico_token";
 
@@ -98,6 +144,30 @@ async function requisitar<T>(
 }
 
 export const api = {
+  listarJornal(antes?: number) {
+    return requisitar<PaginaJornalDTO>(`/jornal${queryJornal(antes)}`);
+  },
+
+  publicarNoJornal(dados: NovaPublicacaoDTO) {
+    return requisitar<{ publicacao: PublicacaoJornalDTO }>("/jornal", {
+      method: "POST", body: JSON.stringify(dados),
+    });
+  },
+
+  obterDiscussaoJornal(id: number, antes?: number) {
+    return requisitar<DiscussaoJornalDTO>(`/jornal/${id}${queryJornal(antes)}`);
+  },
+
+  responderNoJornal(id: number, dados: NovaPublicacaoDTO) {
+    return requisitar<{ publicacao: PublicacaoJornalDTO }>(`/jornal/${id}/respostas`, {
+      method: "POST", body: JSON.stringify(dados),
+    });
+  },
+
+  obterPerfilJornal(id: number, antes?: number) {
+    return requisitar<PerfilComJornalDTO>(`/jornal/perfis/${id}${queryJornal(antes)}`);
+  },
+
   cadastrar(nome: string, email: string, senha: string) {
     return requisitar<{ usuario: Usuario }>("/auth/cadastro", {
       method: "POST",
