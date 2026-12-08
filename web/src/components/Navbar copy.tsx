@@ -1,4 +1,4 @@
-import { Clapperboard, LogOut, Shield, Vote } from "lucide-react";
+import { Clapperboard, LogOut, Newspaper, Shield, UserRound, Vote } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,6 +56,16 @@ export function Navbar() {
             </Button>
           </Link>
 
+          <Link to="/jornal">
+            <Button
+              variant={location.pathname.startsWith("/jornal") ? "default" : "neutral"}
+              size="sm"
+            >
+              <Newspaper />
+              Jornal
+            </Button>
+          </Link>
+
           {usuario?.papel === "organizador" && (
             <Link to="/admin">
               <Button
@@ -82,6 +92,12 @@ export function Navbar() {
                   {usuario.papel}
                 </Badge>
               </div>
+              <Link to={`/perfil/${usuario.id}`}>
+                <Button variant={linkAtivo(`/perfil/${usuario.id}`) ? "default" : "neutral"} size="sm">
+                  <UserRound />
+                  Meu perfil
+                </Button>
+              </Link>
               <Button
                 variant="neutral"
                 size="sm"

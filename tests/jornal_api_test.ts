@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
+import type { AddressInfo } from "node:net";
+import { criarApp } from "../api/_app.ts";
+import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
+import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
+import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
+import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
+import { criarVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
+import { criarJornalRepository } from "../infra/sqlite/jornalRepository.ts";
+import { criarAuthService } from "../services/authService.ts";
+import { criarPortfolioService } from "../services/portfolioService.ts";
+import { criarVotacaoService } from "../services/votacaoService.ts";
+import { criarJornalService } from "../services/jornalService.ts";
+
+Deno.test("API Jornal: sessão obrigatória para escrever, leitura pública, status e perfil", async () => {
+  const db = abrirBancoSqlite(":memory:");
+  const usuarioRepo = criarUsuarioRepository(db);
+  const authService = criarAuthService({ usuarioRepo, sessaoRepo: criarSessaoRepository(db) });
+  const portfolioRepo = criarPortfolioRepository(db);
+  const app = criarApp({
+    authService, usuarioRepo,
+    portfolioService: criarPortfolioService({ authService, portfolioRepo }),
+    votacaoService: criarVotacaoService({ authService, portfolioRepo, votacaoRepo: criarVotacaoRepository(db) }),
+    jornalService: criarJornalService({ authService, usuarioRepo, jornalRepo: criarJornalRepository(db) }),
+  });
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+  const enviar = (caminho: string, dados: unknown, token?: string) => fetch(`${base}${caminho}`, {
+    method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(dados),
+  });
+  try {
+    const usuario = await authService.cadastrarMembro({ nome: "Teste", email: "teste@unifesp.br", senha: "senha123" });
+    const { token } = await authService.login({ email: usuario.email, senha: "senha123" });
+    assert.equal((await enviar("/jornal", { texto: "Sem sessão" })).status, 401);
+    assert.equal((await enviar("/jornal", { texto: "" }, token)).status, 400);
+    const foto = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAMDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD1eiiivz89k//Z";
+    const criacao = await enviar("/jornal", { texto: "Cinema!", imagens: [foto], autorId: 999 }, token);
+    assert.equal(criacao.status, 201);
+    const { publicacao } = await criacao.json();
+    assert.equal(publicacao.autor.id, usuario.id);
+    const imagem = await fetch(`${base}/jornal/${publicacao.id}/imagens/0`);
+    assert.equal(imagem.status, 200);
+    assert.equal(imagem.headers.get("content-type"), "image/jpeg");
+    assert.deepEqual(Buffer.from(await imagem.arrayBuffer()), Buffer.from(foto.split(",")[1], "base64"));
+    assert.equal((await fetch(`${base}/jornal/${publicacao.id}/imagens/1`)).status, 404);
+    const resposta = await enviar(`/jornal/${publicacao.id}/respostas`, { texto: "Concordo!" }, token);
+    assert.equal(resposta.status, 201);
+    const feed = await (await fetch(`${base}/jornal`)).json();
+    assert.equal(feed.publicacoes.length, 1);
+    assert.equal(feed.publicacoes[0].quantidadeRespostas, 1);
+    const discussao = await (await fetch(`${base}/jornal/${publicacao.id}`)).json();
+    assert.equal(discussao.publicacoes.length, 1);
+    const perfil = await (await fetch(`${base}/jornal/perfis/${usuario.id}`)).json();
+    assert.equal(perfil.publicacoes.length, 2);
+    assert.equal("email" in perfil.perfil, false);
+    assert.equal((await fetch(`${base}/jornal/9999`)).status, 404);
+    assert.equal((await fetch(`${base}/jornal?antes=abc`)).status, 400);
+    assert.equal((await enviar("/jornal", { texto: "a".repeat(1_300_000) }, token)).status, 413);
+    assert.equal((await fetch(base)).status, 200);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(erro => erro ? reject(erro) : resolve()));
+    db.close();
+  }
+});
