@@ -12,6 +12,7 @@ interface AuthContextValue {
   login(email: string, senha: string): Promise<void>;
   cadastrar(nome: string, email: string, senha: string): Promise<void>;
   logout(): Promise<void>;
+  atualizarUsuario(usuario: Usuario): void;
 }
 
 const AuthContext = React.createContext<AuthContextValue | null>(null);
@@ -59,9 +60,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  function atualizarUsuario(novoUsuario: Usuario) {
+    setUsuario(novoUsuario);
+  }
+
   return (
     <AuthContext.Provider
-      value={{ usuario, carregando, login, cadastrar, logout }}
+      value={{ usuario, carregando, login, cadastrar, logout, atualizarUsuario }}
     >
       {children}
     </AuthContext.Provider>

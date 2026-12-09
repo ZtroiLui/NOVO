@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import type {
+  AtualizarPerfilInput,
   NovoUsuarioInput,
   UsuarioComCredenciais,
   UsuarioRepository,
@@ -17,6 +18,15 @@ function lerPapel(valor: string): PapelUsuario {
   throw new Error(`Papel de usuário inválido no banco: ${valor}`);
 }
 
+const SELECT_USUARIO = {
+  id: true,
+  nome: true,
+  email: true,
+  papel: true,
+  criadoEm: true,
+  fotoPerfilAtualizadaEm: true,
+} as const;
+
 export function criarPrismaUsuarioRepository(
   prisma: PrismaClient,
 ): UsuarioRepository {
@@ -30,6 +40,7 @@ export function criarPrismaUsuarioRepository(
           papel: dados.papel,
           criadoEm: dados.criadoEm,
         },
+        select: SELECT_USUARIO,
       });
       return criarUsuarioPorPapel(
         {
@@ -37,13 +48,17 @@ export function criarPrismaUsuarioRepository(
           nome: row.nome,
           email: row.email,
           criadoEm: row.criadoEm,
+          fotoPerfilAtualizadaEm: row.fotoPerfilAtualizadaEm,
         },
         lerPapel(row.papel),
       );
     },
 
     async buscarPorEmail(email: string): Promise<UsuarioComCredenciais | null> {
-      const row = await prisma.usuario.findUnique({ where: { email } });
+      const row = await prisma.usuario.findUnique({
+        where: { email },
+        select: { ...SELECT_USUARIO, senhaHash: true },
+      });
       if (!row) return null;
       return {
         usuario: criarUsuarioPorPapel(
@@ -52,6 +67,7 @@ export function criarPrismaUsuarioRepository(
             nome: row.nome,
             email: row.email,
             criadoEm: row.criadoEm,
+            fotoPerfilAtualizadaEm: row.fotoPerfilAtualizadaEm,
           },
           lerPapel(row.papel),
         ),
@@ -60,7 +76,10 @@ export function criarPrismaUsuarioRepository(
     },
 
     async buscarPorId(id: number): Promise<Usuario | null> {
-      const row = await prisma.usuario.findUnique({ where: { id } });
+      const row = await prisma.usuario.findUnique({
+        where: { id },
+        select: SELECT_USUARIO,
+      });
       if (!row) return null;
       return criarUsuarioPorPapel(
         {
@@ -68,6 +87,7 @@ export function criarPrismaUsuarioRepository(
           nome: row.nome,
           email: row.email,
           criadoEm: row.criadoEm,
+          fotoPerfilAtualizadaEm: row.fotoPerfilAtualizadaEm,
         },
         lerPapel(row.papel),
       );
@@ -77,6 +97,7 @@ export function criarPrismaUsuarioRepository(
       const row = await prisma.usuario.update({
         where: { id },
         data: { papel },
+        select: SELECT_USUARIO,
       });
       return criarUsuarioPorPapel(
         {
@@ -84,9 +105,54 @@ export function criarPrismaUsuarioRepository(
           nome: row.nome,
           email: row.email,
           criadoEm: row.criadoEm,
+          fotoPerfilAtualizadaEm: row.fotoPerfilAtualizadaEm,
         },
         lerPapel(row.papel),
       );
+    },
+
+    async atualizarPerfil(
+      id: number,
+      dados: AtualizarPerfilInput,
+    ): Promise<Usuario> {
+      const data: {
+        nome?: string;
+        fotoPerfil?: Uint8Array | null;
+        fotoPerfilAtualizadaEm?: Date | null;
+      } = {};
+      if (dados.nome !== undefined) {
+        data.nome = dados.nome;
+      }
+      if (dados.fotoPerfil !== undefined) {
+        data.fotoPerfil = dados.fotoPerfil
+          ? new Uint8Array(dados.fotoPerfil)
+          : null;
+        data.fotoPerfilAtualizadaEm = dados.fotoPerfilAtualizadaEm ?? null;
+      }
+
+      const row = await prisma.usuario.update({
+        where: { id },
+        data,
+        select: SELECT_USUARIO,
+      });
+      return criarUsuarioPorPapel(
+        {
+          id: row.id,
+          nome: row.nome,
+          email: row.email,
+          criadoEm: row.criadoEm,
+          fotoPerfilAtualizadaEm: row.fotoPerfilAtualizadaEm,
+        },
+        lerPapel(row.papel),
+      );
+    },
+
+    async buscarFotoPerfil(id: number): Promise<Uint8Array | null> {
+      const row = await prisma.usuario.findUnique({
+        where: { id },
+        select: { fotoPerfil: true },
+      });
+      return row?.fotoPerfil ?? null;
     },
   };
 }

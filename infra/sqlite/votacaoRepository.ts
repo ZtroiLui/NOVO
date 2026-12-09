@@ -44,6 +44,12 @@ export function criarVotacaoRepository(db: DatabaseSync): VotacaoRepository {
     LIMIT 1
   `);
 
+  const stmtBuscarPorId = db.prepare(`
+    SELECT id, status, n_selecionados, criada_em
+    FROM votacoes
+    WHERE id = ?
+  `);
+
   const stmtListarTodas = db.prepare(`
     SELECT id, status, n_selecionados, criada_em
     FROM votacoes
@@ -138,6 +144,14 @@ export function criarVotacaoRepository(db: DatabaseSync): VotacaoRepository {
 
     async buscarAtual(): Promise<VotacaoSemanal | null> {
       const row = stmtBuscarAtual.get();
+      if (!row) {
+        return null;
+      }
+      return montarVotacao(row);
+    },
+
+    async buscarPorId(votacaoId: number): Promise<VotacaoSemanal | null> {
+      const row = stmtBuscarPorId.get(votacaoId);
       if (!row) {
         return null;
       }

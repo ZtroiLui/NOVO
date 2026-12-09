@@ -64,6 +64,18 @@ export class Urna implements RegistroVotos<Voto> {
     return [...this.votos];
   }
 
+  getUsuariosQueVotaram(): readonly number[] {
+    return this.votos.map((v) => v.userId);
+  }
+
+  usuarioJaVotou(userId: number): boolean {
+    return this.votos.some((v) => v.userId === userId);
+  }
+
+  usuarioVotouNoFilme(userId: number, filmeId: number): boolean {
+    return this.votos.some((v) => v.userId === userId && v.filme.id === filmeId);
+  }
+
   restaurarEstado(votos: readonly Voto[], ativa: boolean): void {
     this.votos.length = 0;
     this.votos.push(...votos);
@@ -130,6 +142,20 @@ export class Indicacao implements RegistroVotos<IndicacaoFilme> {
 
   getIndicados(): readonly TmdbMovie[] {
     return this.indicados.map((i) => i.filme);
+  }
+
+  getUsuariosQueIndicaram(): readonly number[] {
+    return this.indicados.map((i) => i.userId);
+  }
+
+  usuarioJaIndicou(userId: number): boolean {
+    return this.indicados.some((i) => i.userId === userId);
+  }
+
+  usuarioIndicouFilme(userId: number, filmeId: number): boolean {
+    return this.indicados.some(
+      (i) => i.userId === userId && i.filme.id === filmeId,
+    );
   }
 
   getSelecionados(): readonly TmdbMovie[] {
@@ -250,6 +276,18 @@ export class VotacaoSemanal {
     return this.urnaIndicacao.getIndicados();
   }
 
+  getUsuariosQueIndicaram(): readonly number[] {
+    return this.urnaIndicacao.getUsuariosQueIndicaram();
+  }
+
+  usuarioJaIndicou(userId: number): boolean {
+    return this.urnaIndicacao.usuarioJaIndicou(userId);
+  }
+
+  usuarioIndicouFilme(userId: number, filmeId: number): boolean {
+    return this.urnaIndicacao.usuarioIndicouFilme(userId, filmeId);
+  }
+
   getSelecionados(): readonly TmdbMovie[] {
     return this.urnaIndicacao.getSelecionados();
   }
@@ -260,6 +298,18 @@ export class VotacaoSemanal {
 
   getVotos(): readonly Voto[] {
     return this.urnaVotacao.getVotos();
+  }
+
+  getUsuariosQueVotaram(): readonly number[] {
+    return this.urnaVotacao.getUsuariosQueVotaram();
+  }
+
+  usuarioJaVotou(userId: number): boolean {
+    return this.urnaVotacao.usuarioJaVotou(userId);
+  }
+
+  usuarioVotouNoFilme(userId: number, filmeId: number): boolean {
+    return this.urnaVotacao.usuarioVotouNoFilme(userId, filmeId);
   }
 
   filmeVencedor(): TmdbMovie | undefined {

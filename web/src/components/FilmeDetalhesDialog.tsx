@@ -16,7 +16,8 @@ interface FilmeDetalhesDialogProps {
   aberto: boolean;
   onFechar: () => void;
   podeIndicar?: boolean;
-  indicando?: boolean;
+  indicacaoDesabilitada?: boolean;
+  textoBotaoIndicar?: string;
   onIndicar?: (filme: FilmePortfolio) => void;
 }
 
@@ -25,7 +26,8 @@ export function FilmeDetalhesDialog({
   aberto,
   onFechar,
   podeIndicar = false,
-  indicando = false,
+  indicacaoDesabilitada = false,
+  textoBotaoIndicar,
   onIndicar,
 }: FilmeDetalhesDialogProps) {
   if (!filme) return null;
@@ -84,11 +86,11 @@ export function FilmeDetalhesDialog({
           </Button>
           {podeIndicar && onIndicar && filme.status === "DISPONIVEL" && (
             <Button
-              disabled={indicando}
+              disabled={indicacaoDesabilitada}
               onClick={() => onIndicar(filme)}
             >
               <Sparkles />
-              {indicando ? "Indicando..." : "Indicar para esta semana"}
+              {textoBotaoIndicar ?? "Indicar para esta semana"}
             </Button>
           )}
         </DialogFooter>

@@ -5,6 +5,7 @@ import type {
 import { type Sessao, sessaoEstaValida } from "../domain/sessao.ts";
 import {
   ehOrganizador,
+  MAX_BYTES_FOTO_PERFIL,
   type Membro,
   type Organizador,
   podePromoverUsuarios,
@@ -20,6 +21,53 @@ import {
 } from "../infra/crypto/senha.ts";
 
 const DURACAO_SESSAO_PADRAO_MS = 7 * 24 * 60 * 60 * 1000;
+const PREFIXO_JPEG_DATA_URL = "data:image/jpeg;base64,";
+const BASE64_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** Valida e converte uma foto de perfil em Data URL JPEG para bytes. */
+function decodificarFotoPerfilJpeg(valor: string): Uint8Array {
+  if (!valor.startsWith(PREFIXO_JPEG_DATA_URL)) {
+    throw new Error("Envie a foto de perfil no formato JPEG");
+  }
+
+  const base64 = valor.slice(PREFIXO_JPEG_DATA_URL.length);
+  if (!base64 || base64.length % 4 !== 0 || !BASE64_REGEX.test(base64)) {
+    throw new Error("Foto de perfil JPEG inválida");
+  }
+
+  let binaria: string;
+  try {
+    binaria = atob(base64);
+  } catch {
+    throw new Error("Foto de perfil JPEG inválida");
+  }
+
+  if (binaria.length === 0 || binaria.length > MAX_BYTES_FOTO_PERFIL) {
+    throw new Error("A foto de perfil deve ter até 120 KB");
+  }
+
+  const bytes = new Uint8Array(binaria.length);
+  for (let i = 0; i < binaria.length; i++) {
+    bytes[i] = binaria.charCodeAt(i);
+  }
+
+  // Confere a assinatura SOI de arquivos JPEG (FF D8 FF).
+  if (
+    bytes.length < 4 ||
+    bytes[0] !== 0xff ||
+    bytes[1] !== 0xd8 ||
+    bytes[2] !== 0xff
+  ) {
+    throw new Error("Foto de perfil JPEG inválida");
+  }
+
+  return bytes;
+}
+
+export interface AtualizarPerfilUsuarioInput {
+  readonly nome?: string;
+  readonly fotoPerfil?: string | null;
+}
 
 export interface CadastroInput {
   readonly nome: string;
@@ -52,6 +100,11 @@ export interface AuthService {
     tokenAtor: string,
     emailAlvo: string,
   ): Promise<Organizador>;
+  atualizarPerfil(
+    token: string,
+    input: AtualizarPerfilUsuarioInput,
+  ): Promise<Usuario>;
+  obterFotoPerfil(userId: number): Promise<Uint8Array | null>;
   garantirOrganizadorInicial(input: CadastroInput): Promise<Organizador>;
 }
 
@@ -180,6 +233,42 @@ export function criarAuthService(deps: AuthServiceDeps): AuthService {
         throw new Error("Falha ao promover usuário para organizador");
       }
       return atualizado;
+    },
+
+    async atualizarPerfil(
+      token: string,
+      input: AtualizarPerfilUsuarioInput,
+    ): Promise<Usuario> {
+      const usuario = await exigirUsuarioAutenticado(token);
+
+      const nomeValidado = input.nome !== undefined
+        ? validarNome(input.nome)
+        : undefined;
+
+      let fotoBytes: Uint8Array | null | undefined;
+      let fotoAtualizadaEm: Date | null | undefined;
+
+      if (input.fotoPerfil === null) {
+        fotoBytes = null;
+        fotoAtualizadaEm = null;
+      } else if (input.fotoPerfil !== undefined) {
+        fotoBytes = decodificarFotoPerfilJpeg(input.fotoPerfil);
+        fotoAtualizadaEm = new Date();
+      }
+
+      if (nomeValidado === undefined && fotoBytes === undefined) {
+        throw new Error("Informe um nome ou uma foto de perfil para atualizar");
+      }
+
+      return await deps.usuarioRepo.atualizarPerfil(usuario.id, {
+        nome: nomeValidado,
+        fotoPerfil: fotoBytes,
+        fotoPerfilAtualizadaEm: fotoAtualizadaEm,
+      });
+    },
+
+    async obterFotoPerfil(userId: number): Promise<Uint8Array | null> {
+      return await deps.usuarioRepo.buscarFotoPerfil(userId);
     },
 
     async garantirOrganizadorInicial(

@@ -8,17 +8,22 @@ datasource db {
 }
 
 model Usuario {
-  id        Int      @id @default(autoincrement())
-  nome      String
-  email     String   @unique
-  senhaHash String   @map("senha_hash")
-  papel     String   // "membro" | "organizador"
-  criadoEm  DateTime @map("criado_em")
+  id                     Int       @id @default(autoincrement())
+  nome                   String
+  email                  String    @unique
+  senhaHash              String    @map("senha_hash")
+  papel                  String    // "membro" | "organizador"
+  criadoEm               DateTime  @map("criado_em")
+  fotoPerfil             Bytes?    @map("foto_perfil")
+  fotoPerfilAtualizadaEm DateTime? @map("foto_perfil_atualizada_em")
 
   sessoes    Sessao[]
   filmes     PortfolioFilme[]
   indicacoes VotacaoIndicacao[]
   votos      VotacaoVoto[]
+
+  publicacoes JornalPublicacao[]
+  tickets     Ticket[]
 
   @@map("usuarios")
 }
@@ -50,6 +55,8 @@ model PortfolioFilme {
   adicionadoPor Usuario            @relation(fields: [adicionadoPorId], references: [id])
   indicacoes    VotacaoIndicacao[]
   votos         VotacaoVoto[]
+  sessoes       SessaoPresencial[]
+  tickets       Ticket[]
 
   @@map("portfolio_filmes")
 }
@@ -60,8 +67,10 @@ model Votacao {
   nSelecionados Int      @map("n_selecionados")
   criadaEm      DateTime @map("criada_em")
 
-  indicacoes VotacaoIndicacao[]
-  votos      VotacaoVoto[]
+  indicacoes       VotacaoIndicacao[]
+  votos            VotacaoVoto[]
+  sessaoPresencial SessaoPresencial?
+  tickets          Ticket[]
 
   @@map("votacoes")
 }
@@ -93,4 +102,65 @@ model VotacaoVoto {
 
   @@id([votacaoId, userId])
   @@map("votacao_votos")
+}
+
+model JornalPublicacao {
+  id          Int      @id @default(autoincrement())
+  autorId     Int      @map("autor_id")
+  texto       String
+  paiId       Int?     @map("pai_id")
+  criadaEm    DateTime @map("criada_em")
+  filmeTmdbId Int?     @map("filme_tmdb_id")
+  filmeTitulo String?  @map("filme_titulo")
+  filmePoster String?  @map("filme_poster")
+
+  autor     Usuario           @relation(fields: [autorId], references: [id])
+  pai       JornalPublicacao? @relation("JornalRespostas", fields: [paiId], references: [id], onDelete: Cascade)
+  respostas JornalPublicacao[] @relation("JornalRespostas")
+  imagens   JornalImagem[]
+
+  @@index([autorId, id])
+  @@index([paiId, id])
+  @@map("jornal_publicacoes")
+}
+
+model JornalImagem {
+  publicacaoId Int   @map("publicacao_id")
+  ordem        Int
+  conteudo     Bytes
+  publicacao   JornalPublicacao @relation(fields: [publicacaoId], references: [id], onDelete: Cascade)
+
+  @@id([publicacaoId, ordem])
+  @@map("jornal_imagens")
+}
+
+model SessaoPresencial {
+  votacaoId    Int      @id @map("votacao_id")
+  tmdbId       Int      @map("tmdb_id")
+  codigoAcesso String   @unique @map("codigo_acesso")
+  ativa        Boolean  @default(true)
+  criadaEm     DateTime @map("criada_em")
+
+  votacao Votacao        @relation(fields: [votacaoId], references: [id], onDelete: Cascade)
+  filme   PortfolioFilme @relation(fields: [tmdbId], references: [tmdbId])
+
+  @@map("sessoes_presenciais")
+}
+
+model Ticket {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @map("user_id")
+  votacaoId    Int      @map("votacao_id")
+  tmdbId       Int      @map("tmdb_id")
+  codigoTicket String   @unique @map("codigo_ticket")
+  selo         String   @default("PLATEIA")
+  obtidoEm     DateTime @map("obtido_em")
+
+  usuario Usuario        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  votacao Votacao        @relation(fields: [votacaoId], references: [id], onDelete: Cascade)
+  filme   PortfolioFilme @relation(fields: [tmdbId], references: [tmdbId])
+
+  @@unique([votacaoId, userId])
+  @@index([userId, id])
+  @@map("tickets")
 }

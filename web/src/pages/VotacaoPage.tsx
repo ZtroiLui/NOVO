@@ -86,7 +86,11 @@ export function VotacaoPage() {
   async function handleConfirmarVoto(filmeId: number, justificativa: string) {
     setSucesso(null);
     const res = await api.votar(filmeId, justificativa);
-    setVotacao(res.votacao);
+    if (res.votacao) {
+      setVotacao(res.votacao);
+    } else {
+      await carregarVotacao();
+    }
     setSucesso("Seu voto e sua justificativa foram registrados!");
   }
 
@@ -131,8 +135,12 @@ export function VotacaoPage() {
   }
 
   const fase = infoFase(votacao.status);
-  const usuarioJaVotou = Boolean(
-    usuario && votacao.votos.some((v) => v.userId === usuario.id),
+  const votoDoUsuario = usuario
+    ? votacao.votos.find((v) => v.userId === usuario.id)
+    : undefined;
+  const usuarioJaVotou = Boolean(votoDoUsuario);
+  const usuarioJaIndicou = Boolean(
+    usuario && votacao.usuariosQueIndicaram?.includes(usuario.id),
   );
 
   // Contagem de votos por filme para exibir nos cards
@@ -173,13 +181,18 @@ export function VotacaoPage() {
         </CardHeader>
 
         <CardFooter className="flex flex-wrap gap-3 pt-0">
-          {votacao.status === "INDICACAO" && (
+          {votacao.status === "INDICACAO" && !usuarioJaIndicou && (
             <Link to="/portfolio">
               <Button>
                 <Sparkles />
                 Indicar um filme do Portfólio
               </Button>
             </Link>
+          )}
+          {votacao.status === "INDICACAO" && usuarioJaIndicou && (
+            <Badge variant="brown">
+              Você já registrou sua indicação nesta semana
+            </Badge>
           )}
           {!usuario && votacao.aberta && (
             <Link to="/login">
@@ -335,12 +348,26 @@ export function VotacaoPage() {
                       {usuario ? (
                         <Button
                           size="sm"
+                          variant={usuarioJaVotou ? "neutral" : "default"}
                           className="w-full"
                           disabled={usuarioJaVotou}
-                          onClick={() => setFilmeParaVotar(filme)}
+                          onClick={() => {
+                            if (!usuarioJaVotou) {
+                              setFilmeParaVotar(filme);
+                            }
+                          }}
                         >
-                          <Vote />
-                          {usuarioJaVotou ? "Voto registrado" : "Votar"}
+                          {votoDoUsuario?.filme.id === filme.id ? (
+                            <>
+                              <CheckCircle2 />
+                              Seu voto
+                            </>
+                          ) : (
+                            <>
+                              <Vote />
+                              {usuarioJaVotou ? "Voto registrado" : "Votar"}
+                            </>
+                          )}
                         </Button>
                       ) : (
                         <Link to="/login" className="w-full">

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type {
+  AtualizarPerfilInput,
   NovoUsuarioInput,
   UsuarioComCredenciais,
   UsuarioRepository,
@@ -17,6 +18,7 @@ interface UsuarioRow {
   senha_hash: string;
   papel: PapelUsuario;
   criado_em: string;
+  foto_perfil_atualizada_em: string | null;
 }
 
 function lerPapel(valor: unknown): PapelUsuario {
@@ -43,6 +45,9 @@ function parseUsuarioRow(row: Record<string, unknown>): UsuarioRow {
     senha_hash: row.senha_hash,
     papel: lerPapel(row.papel),
     criado_em: row.criado_em,
+    foto_perfil_atualizada_em: typeof row.foto_perfil_atualizada_em === "string"
+      ? row.foto_perfil_atualizada_em
+      : null,
   };
 }
 
@@ -53,27 +58,33 @@ function rowParaUsuario(row: UsuarioRow): Usuario {
       nome: row.nome,
       email: row.email,
       criadoEm: new Date(row.criado_em),
+      fotoPerfilAtualizadaEm: row.foto_perfil_atualizada_em
+        ? new Date(row.foto_perfil_atualizada_em)
+        : null,
     },
     row.papel,
   );
 }
+
+const COLUNAS_USUARIO =
+  "id, nome, email, senha_hash, papel, criado_em, foto_perfil_atualizada_em";
 
 /** Cria o repositório SQLite de usuários usando composição. */
 export function criarUsuarioRepository(db: DatabaseSync): UsuarioRepository {
   const stmtInserir = db.prepare(`
     INSERT INTO usuarios (nome, email, senha_hash, papel, criado_em)
     VALUES (?, ?, ?, ?, ?)
-    RETURNING id, nome, email, senha_hash, papel, criado_em
+    RETURNING ${COLUNAS_USUARIO}
   `);
 
   const stmtBuscarPorEmail = db.prepare(`
-    SELECT id, nome, email, senha_hash, papel, criado_em
+    SELECT ${COLUNAS_USUARIO}
     FROM usuarios
     WHERE email = ?
   `);
 
   const stmtBuscarPorId = db.prepare(`
-    SELECT id, nome, email, senha_hash, papel, criado_em
+    SELECT ${COLUNAS_USUARIO}
     FROM usuarios
     WHERE id = ?
   `);
@@ -82,7 +93,13 @@ export function criarUsuarioRepository(db: DatabaseSync): UsuarioRepository {
     UPDATE usuarios
     SET papel = ?
     WHERE id = ?
-    RETURNING id, nome, email, senha_hash, papel, criado_em
+    RETURNING ${COLUNAS_USUARIO}
+  `);
+
+  const stmtBuscarFoto = db.prepare(`
+    SELECT foto_perfil
+    FROM usuarios
+    WHERE id = ?
   `);
 
   return {
@@ -126,6 +143,55 @@ export function criarUsuarioRepository(db: DatabaseSync): UsuarioRepository {
         throw new Error("Usuário não encontrado para atualização de papel");
       }
       return rowParaUsuario(parseUsuarioRow(row));
+    },
+
+    async atualizarPerfil(
+      id: number,
+      dados: AtualizarPerfilInput,
+    ): Promise<Usuario> {
+      const campos: string[] = [];
+      const valores: (string | Uint8Array | null | number)[] = [];
+
+      if (dados.nome !== undefined) {
+        campos.push("nome = ?");
+        valores.push(dados.nome);
+      }
+      if (dados.fotoPerfil !== undefined) {
+        campos.push("foto_perfil = ?");
+        valores.push(dados.fotoPerfil);
+        campos.push("foto_perfil_atualizada_em = ?");
+        valores.push(
+          dados.fotoPerfilAtualizadaEm
+            ? dados.fotoPerfilAtualizadaEm.toISOString()
+            : null,
+        );
+      }
+
+      if (campos.length === 0) {
+        const atual = stmtBuscarPorId.get(id);
+        if (!atual) {
+          throw new Error("Usuário não encontrado");
+        }
+        return rowParaUsuario(parseUsuarioRow(atual));
+      }
+
+      valores.push(id);
+      const row = db.prepare(`
+        UPDATE usuarios
+        SET ${campos.join(", ")}
+        WHERE id = ?
+        RETURNING ${COLUNAS_USUARIO}
+      `).get(...valores);
+
+      if (!row) {
+        throw new Error("Usuário não encontrado");
+      }
+      return rowParaUsuario(parseUsuarioRow(row));
+    },
+
+    async buscarFotoPerfil(id: number): Promise<Uint8Array | null> {
+      const row = stmtBuscarFoto.get(id);
+      return row?.foto_perfil instanceof Uint8Array ? row.foto_perfil : null;
     },
   };
 }

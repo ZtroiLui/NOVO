@@ -42,7 +42,7 @@ export function VotarDialog({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!filme) return;
+    if (!filme || enviando) return;
     if (!justificativa.trim()) {
       setErro("Escreva uma justificativa explicando sua escolha.");
       return;
