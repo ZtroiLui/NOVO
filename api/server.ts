@@ -1,15 +1,15 @@
 import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
-import { criarJornalRepository } from "../infra/sqlite/jornalRepository.ts";
-import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
-import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
-import { criarTicketRepository } from "../infra/sqlite/ticketRepository.ts";
-import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
-import { criarVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
-import { criarAuthService } from "../services/authService.ts";
-import { criarJornalService } from "../services/jornalService.ts";
-import { criarPortfolioService } from "../services/portfolioService.ts";
-import { criarTicketService } from "../services/ticketService.ts";
-import { criarVotacaoService } from "../services/votacaoService.ts";
+import { SqliteJornalRepository } from "../infra/sqlite/jornalRepository.ts";
+import { SqlitePortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
+import { SqliteSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
+import { SqliteTicketRepository } from "../infra/sqlite/ticketRepository.ts";
+import { SqliteUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
+import { SqliteVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
+import { AuthService } from "../services/authService.ts";
+import { JornalService } from "../services/jornalService.ts";
+import { PortfolioService } from "../services/portfolioService.ts";
+import { TicketService } from "../services/ticketService.ts";
+import { VotacaoService } from "../services/votacaoService.ts";
 import { criarApp } from "./_app.ts";
 
 async function iniciarServidor(): Promise<void> {
@@ -17,29 +17,29 @@ async function iniciarServidor(): Promise<void> {
   const dbPath = Deno.env.get("DB_PATH") ?? "data/filmatico.db";
   const db = abrirBancoSqlite(dbPath);
 
-  const usuarioRepo = criarUsuarioRepository(db);
-  const sessaoRepo = criarSessaoRepository(db);
-  const portfolioRepo = criarPortfolioRepository(db);
-  const votacaoRepo = criarVotacaoRepository(db);
-  const jornalRepo = criarJornalRepository(db);
-  const ticketRepo = criarTicketRepository(db);
+  const usuarioRepo = new SqliteUsuarioRepository(db);
+  const sessaoRepo = new SqliteSessaoRepository(db);
+  const portfolioRepo = new SqlitePortfolioRepository(db);
+  const votacaoRepo = new SqliteVotacaoRepository(db);
+  const jornalRepo = new SqliteJornalRepository(db);
+  const ticketRepo = new SqliteTicketRepository(db);
 
-  const authService = criarAuthService({ usuarioRepo, sessaoRepo });
-  const portfolioService = criarPortfolioService({
+  const authService = new AuthService({ usuarioRepo, sessaoRepo });
+  const portfolioService = new PortfolioService({
     authService,
     portfolioRepo,
   });
-  const votacaoService = criarVotacaoService({
+  const votacaoService = new VotacaoService({
     authService,
     portfolioRepo,
     votacaoRepo,
   });
-  const jornalService = criarJornalService({
+  const jornalService = new JornalService({
     authService,
     usuarioRepo,
     jornalRepo,
   });
-  const ticketService = criarTicketService({
+  const ticketService = new TicketService({
     authService,
     usuarioRepo,
     votacaoRepo,

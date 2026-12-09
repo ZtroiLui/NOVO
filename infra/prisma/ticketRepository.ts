@@ -1,11 +1,10 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import {
-  lerSeloTicket,
   type NovaSessaoPresencialInput,
   type NovoTicketInput,
   type ParticipanteTicket,
-  type SessaoPresencial,
-  type Ticket,
+  SessaoPresencial,
+  Ticket,
   type TicketRepository,
 } from "../../domain/ticket.ts";
 
@@ -26,136 +25,139 @@ type SessaoRow = Prisma.SessaoPresencialGetPayload<{
   include: typeof includeFilme;
 }>;
 
-function converterTicket(row: TicketRow): Ticket {
-  return {
-    id: row.id,
-    userId: row.userId,
-    votacaoId: row.votacaoId,
-    filme: row.filme,
-    codigoTicket: row.codigoTicket,
-    selo: lerSeloTicket(row.selo),
-    obtidoEm: row.obtidoEm,
-  };
-}
+/** Repositório Prisma de tickets e sessões presenciais. */
+export class PrismaTicketRepository implements TicketRepository {
+  private readonly prisma: PrismaClient;
 
-function converterSessao(row: SessaoRow): SessaoPresencial {
-  return {
-    votacaoId: row.votacaoId,
-    filme: row.filme,
-    codigoAcesso: row.codigoAcesso,
-    ativa: row.ativa,
-    criadaEm: row.criadaEm,
-  };
-}
+  constructor(prisma: PrismaClient) {
+    this.prisma = prisma;
+  }
 
-export function criarPrismaTicketRepository(
-  prisma: PrismaClient,
-): TicketRepository {
-  return {
-    async emitirTicket(dados: NovoTicketInput): Promise<Ticket> {
-      const row = await prisma.ticket.create({
-        data: {
-          userId: dados.userId,
-          votacaoId: dados.votacaoId,
-          tmdbId: dados.tmdbId,
-          codigoTicket: dados.codigoTicket,
-          selo: dados.selo,
-          obtidoEm: dados.obtidoEm,
-        },
-        include: includeFilme,
-      });
-      return converterTicket(row);
-    },
+  private converterTicket(row: TicketRow): Ticket {
+    return new Ticket({
+      id: row.id,
+      userId: row.userId,
+      votacaoId: row.votacaoId,
+      filme: row.filme,
+      codigoTicket: row.codigoTicket,
+      selo: Ticket.lerSelo(row.selo),
+      obtidoEm: row.obtidoEm,
+    });
+  }
 
-    async buscarTicketDoUsuarioNaVotacao(
-      userId: number,
-      votacaoId: number,
-    ): Promise<Ticket | null> {
-      const row = await prisma.ticket.findUnique({
-        where: { votacaoId_userId: { votacaoId, userId } },
-        include: includeFilme,
-      });
-      return row ? converterTicket(row) : null;
-    },
+  private converterSessao(row: SessaoRow): SessaoPresencial {
+    return new SessaoPresencial({
+      votacaoId: row.votacaoId,
+      filme: row.filme,
+      codigoAcesso: row.codigoAcesso,
+      ativa: row.ativa,
+      criadaEm: row.criadaEm,
+    });
+  }
 
-    async listarTicketsPorUsuario(userId: number): Promise<Ticket[]> {
-      const rows = await prisma.ticket.findMany({
-        where: { userId },
-        orderBy: { id: "desc" },
-        include: includeFilme,
-      });
-      return rows.map(converterTicket);
-    },
+  async emitirTicket(dados: NovoTicketInput): Promise<Ticket> {
+    const row = await this.prisma.ticket.create({
+      data: {
+        userId: dados.userId,
+        votacaoId: dados.votacaoId,
+        tmdbId: dados.tmdbId,
+        codigoTicket: dados.codigoTicket,
+        selo: dados.selo,
+        obtidoEm: dados.obtidoEm,
+      },
+      include: includeFilme,
+    });
+    return this.converterTicket(row);
+  }
 
-    async listarParticipantesDaVotacao(
-      votacaoId: number,
-    ): Promise<ParticipanteTicket[]> {
-      const rows = await prisma.ticket.findMany({
-        where: { votacaoId },
-        orderBy: { id: "desc" },
-        include: { usuario: { select: { nome: true } } },
-      });
-      return rows.map((row) => ({
-        ticketId: row.id,
-        userId: row.userId,
-        nome: row.usuario.nome,
-        codigoTicket: row.codigoTicket,
-        obtidoEm: row.obtidoEm,
-      }));
-    },
+  async buscarTicketDoUsuarioNaVotacao(
+    userId: number,
+    votacaoId: number,
+  ): Promise<Ticket | null> {
+    const row = await this.prisma.ticket.findUnique({
+      where: { votacaoId_userId: { votacaoId, userId } },
+      include: includeFilme,
+    });
+    return row ? this.converterTicket(row) : null;
+  }
 
-    async salvarSessaoPresencial(
-      dados: NovaSessaoPresencialInput,
-    ): Promise<SessaoPresencial> {
-      const row = await prisma.sessaoPresencial.upsert({
-        where: { votacaoId: dados.votacaoId },
-        create: {
-          votacaoId: dados.votacaoId,
-          tmdbId: dados.tmdbId,
-          codigoAcesso: dados.codigoAcesso,
-          ativa: dados.ativa,
-          criadaEm: dados.criadaEm,
-        },
-        update: {
-          tmdbId: dados.tmdbId,
-          codigoAcesso: dados.codigoAcesso,
-          ativa: dados.ativa,
-        },
-        include: includeFilme,
-      });
-      return converterSessao(row);
-    },
+  async listarTicketsPorUsuario(userId: number): Promise<Ticket[]> {
+    const rows = await this.prisma.ticket.findMany({
+      where: { userId },
+      orderBy: { id: "desc" },
+      include: includeFilme,
+    });
+    return rows.map((row) => this.converterTicket(row));
+  }
 
-    async buscarSessaoPorVotacao(
-      votacaoId: number,
-    ): Promise<SessaoPresencial | null> {
-      const row = await prisma.sessaoPresencial.findUnique({
-        where: { votacaoId },
-        include: includeFilme,
-      });
-      return row ? converterSessao(row) : null;
-    },
+  async listarParticipantesDaVotacao(
+    votacaoId: number,
+  ): Promise<ParticipanteTicket[]> {
+    const rows = await this.prisma.ticket.findMany({
+      where: { votacaoId },
+      orderBy: { id: "desc" },
+      include: { usuario: { select: { nome: true } } },
+    });
+    return rows.map((row) => ({
+      ticketId: row.id,
+      userId: row.userId,
+      nome: row.usuario.nome,
+      codigoTicket: row.codigoTicket,
+      obtidoEm: row.obtidoEm,
+    }));
+  }
 
-    async buscarSessaoPorCodigo(
-      codigoAcesso: string,
-    ): Promise<SessaoPresencial | null> {
-      const row = await prisma.sessaoPresencial.findUnique({
-        where: { codigoAcesso },
-        include: includeFilme,
-      });
-      return row ? converterSessao(row) : null;
-    },
+  async salvarSessaoPresencial(
+    dados: NovaSessaoPresencialInput,
+  ): Promise<SessaoPresencial> {
+    const row = await this.prisma.sessaoPresencial.upsert({
+      where: { votacaoId: dados.votacaoId },
+      create: {
+        votacaoId: dados.votacaoId,
+        tmdbId: dados.tmdbId,
+        codigoAcesso: dados.codigoAcesso,
+        ativa: dados.ativa,
+        criadaEm: dados.criadaEm,
+      },
+      update: {
+        tmdbId: dados.tmdbId,
+        codigoAcesso: dados.codigoAcesso,
+        ativa: dados.ativa,
+      },
+      include: includeFilme,
+    });
+    return this.converterSessao(row);
+  }
 
-    async atualizarStatusSessao(
-      votacaoId: number,
-      ativa: boolean,
-    ): Promise<SessaoPresencial> {
-      const row = await prisma.sessaoPresencial.update({
-        where: { votacaoId },
-        data: { ativa },
-        include: includeFilme,
-      });
-      return converterSessao(row);
-    },
-  };
+  async buscarSessaoPorVotacao(
+    votacaoId: number,
+  ): Promise<SessaoPresencial | null> {
+    const row = await this.prisma.sessaoPresencial.findUnique({
+      where: { votacaoId },
+      include: includeFilme,
+    });
+    return row ? this.converterSessao(row) : null;
+  }
+
+  async buscarSessaoPorCodigo(
+    codigoAcesso: string,
+  ): Promise<SessaoPresencial | null> {
+    const row = await this.prisma.sessaoPresencial.findUnique({
+      where: { codigoAcesso },
+      include: includeFilme,
+    });
+    return row ? this.converterSessao(row) : null;
+  }
+
+  async atualizarStatusSessao(
+    votacaoId: number,
+    ativa: boolean,
+  ): Promise<SessaoPresencial> {
+    const row = await this.prisma.sessaoPresencial.update({
+      where: { votacaoId },
+      data: { ativa },
+      include: includeFilme,
+    });
+    return this.converterSessao(row);
+  }
 }

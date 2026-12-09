@@ -3,26 +3,26 @@ import { Buffer } from "node:buffer";
 import type { AddressInfo } from "node:net";
 import { criarApp } from "../api/_app.ts";
 import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
-import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
-import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
-import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
-import { criarVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
-import { criarJornalRepository } from "../infra/sqlite/jornalRepository.ts";
-import { criarAuthService } from "../services/authService.ts";
-import { criarPortfolioService } from "../services/portfolioService.ts";
-import { criarVotacaoService } from "../services/votacaoService.ts";
-import { criarJornalService } from "../services/jornalService.ts";
+import { SqliteUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
+import { SqliteSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
+import { SqlitePortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
+import { SqliteVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
+import { SqliteJornalRepository } from "../infra/sqlite/jornalRepository.ts";
+import { AuthService } from "../services/authService.ts";
+import { PortfolioService } from "../services/portfolioService.ts";
+import { VotacaoService } from "../services/votacaoService.ts";
+import { JornalService } from "../services/jornalService.ts";
 
 Deno.test("API Jornal: sessão obrigatória para escrever, leitura pública, status e perfil", async () => {
   const db = abrirBancoSqlite(":memory:");
-  const usuarioRepo = criarUsuarioRepository(db);
-  const authService = criarAuthService({ usuarioRepo, sessaoRepo: criarSessaoRepository(db) });
-  const portfolioRepo = criarPortfolioRepository(db);
+  const usuarioRepo = new SqliteUsuarioRepository(db);
+  const authService = new AuthService({ usuarioRepo, sessaoRepo: new SqliteSessaoRepository(db) });
+  const portfolioRepo = new SqlitePortfolioRepository(db);
   const app = criarApp({
     authService, usuarioRepo,
-    portfolioService: criarPortfolioService({ authService, portfolioRepo }),
-    votacaoService: criarVotacaoService({ authService, portfolioRepo, votacaoRepo: criarVotacaoRepository(db) }),
-    jornalService: criarJornalService({ authService, usuarioRepo, jornalRepo: criarJornalRepository(db) }),
+    portfolioService: new PortfolioService({ authService, portfolioRepo }),
+    votacaoService: new VotacaoService({ authService, portfolioRepo, votacaoRepo: new SqliteVotacaoRepository(db) }),
+    jornalService: new JornalService({ authService, usuarioRepo, jornalRepo: new SqliteJornalRepository(db) }),
     tmdb: {
       buscarFilmes: (nome) =>
         Promise.resolve([

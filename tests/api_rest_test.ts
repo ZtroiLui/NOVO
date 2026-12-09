@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { criarApp, type TmdbApiProvider } from "../api/_app.ts";
 import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
-import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
-import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
-import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
-import { criarVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
-import { criarAuthService } from "../services/authService.ts";
-import { criarPortfolioService } from "../services/portfolioService.ts";
-import { criarVotacaoService } from "../services/votacaoService.ts";
+import { SqlitePortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
+import { SqliteSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
+import { SqliteUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
+import { SqliteVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
+import { AuthService } from "../services/authService.ts";
+import { PortfolioService } from "../services/portfolioService.ts";
+import { VotacaoService } from "../services/votacaoService.ts";
 
 const TMDB_FAKE: TmdbApiProvider = {
   buscarFilmes(nome: string) {
@@ -34,17 +34,17 @@ const TMDB_FAKE: TmdbApiProvider = {
 
 Deno.test("API REST Express: fluxo completo de auth, portfólio, votação e CORS", async () => {
   const db = abrirBancoSqlite(":memory:");
-  const usuarioRepo = criarUsuarioRepository(db);
-  const sessaoRepo = criarSessaoRepository(db);
-  const portfolioRepo = criarPortfolioRepository(db);
-  const votacaoRepo = criarVotacaoRepository(db);
+  const usuarioRepo = new SqliteUsuarioRepository(db);
+  const sessaoRepo = new SqliteSessaoRepository(db);
+  const portfolioRepo = new SqlitePortfolioRepository(db);
+  const votacaoRepo = new SqliteVotacaoRepository(db);
 
-  const authService = criarAuthService({ usuarioRepo, sessaoRepo });
-  const portfolioService = criarPortfolioService({
+  const authService = new AuthService({ usuarioRepo, sessaoRepo });
+  const portfolioService = new PortfolioService({
     authService,
     portfolioRepo,
   });
-  const votacaoService = criarVotacaoService({
+  const votacaoService = new VotacaoService({
     authService,
     portfolioRepo,
     votacaoRepo,

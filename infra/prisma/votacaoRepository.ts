@@ -8,18 +8,25 @@ import {
   Voto,
 } from "../../domain/votacaoSemanal.ts";
 
-function lerStatus(valor: string): StatusVotacao {
-  if (valor === "INDICACAO" || valor === "VOTACAO" || valor === "ENCERRADA") {
-    return valor;
-  }
-  throw new Error(`Status de votação inválido no banco: ${valor}`);
-}
+/** Repositório Prisma de votações semanais. */
+export class PrismaVotacaoRepository implements VotacaoRepository {
+  private readonly prisma: PrismaClient;
 
-export function criarPrismaVotacaoRepository(
-  prisma: PrismaClient,
-): VotacaoRepository {
-  async function montarVotacao(votacaoId: number): Promise<VotacaoSemanal | null> {
-    const row = await prisma.votacao.findUnique({
+  constructor(prisma: PrismaClient) {
+    this.prisma = prisma;
+  }
+
+  private lerStatus(valor: string): StatusVotacao {
+    if (valor === "INDICACAO" || valor === "VOTACAO" || valor === "ENCERRADA") {
+      return valor;
+    }
+    throw new Error(`Status de votação inválido no banco: ${valor}`);
+  }
+
+  private async montarVotacao(
+    votacaoId: number,
+  ): Promise<VotacaoSemanal | null> {
+    const row = await this.prisma.votacao.findUnique({
       where: { id: votacaoId },
       include: {
         indicacoes: { include: { filme: true } },
@@ -57,97 +64,100 @@ export function criarPrismaVotacaoRepository(
         ),
     );
 
-    votacao.restaurarEstado(lerStatus(row.status), indicados, selecionados, votos);
+    votacao.restaurarEstado(
+      this.lerStatus(row.status),
+      indicados,
+      selecionados,
+      votos,
+    );
     return votacao;
   }
 
-  return {
-    async criar(nSelecionados: number, criadaEm: Date): Promise<VotacaoSemanal> {
-      const row = await prisma.votacao.create({
-        data: {
-          status: "INDICACAO",
-          nSelecionados,
-          criadaEm,
-        },
-      });
-      return new VotacaoSemanal(row.id, nSelecionados);
-    },
+  async criar(nSelecionados: number, criadaEm: Date): Promise<VotacaoSemanal> {
+    const row = await this.prisma.votacao.create({
+      data: {
+        status: "INDICACAO",
+        nSelecionados,
+        criadaEm,
+      },
+    });
+    return new VotacaoSemanal(row.id, nSelecionados);
+  }
 
-    async buscarAtual(): Promise<VotacaoSemanal | null> {
-      const ultima = await prisma.votacao.findFirst({
-        orderBy: { id: "desc" },
-        select: { id: true },
-      });
-      if (!ultima) return null;
-      return await montarVotacao(ultima.id);
-    },
+  async buscarAtual(): Promise<VotacaoSemanal | null> {
+    const ultima = await this.prisma.votacao.findFirst({
+      orderBy: { id: "desc" },
+      select: { id: true },
+    });
+    if (!ultima) return null;
+    return await this.montarVotacao(ultima.id);
+  }
 
-    async buscarPorId(votacaoId: number): Promise<VotacaoSemanal | null> {
-      return await montarVotacao(votacaoId);
-    },
+  async buscarPorId(votacaoId: number): Promise<VotacaoSemanal | null> {
+    return await this.montarVotacao(votacaoId);
+  }
 
-    async listarHistorico(): Promise<VotacaoSemanal[]> {
-      const todas = await prisma.votacao.findMany({
-        orderBy: { id: "desc" },
-        select: { id: true },
-      });
-      const resultado: VotacaoSemanal[] = [];
-      for (const item of todas) {
-        const votacao = await montarVotacao(item.id);
-        if (votacao) resultado.push(votacao);
-      }
-      return resultado;
-    },
+  async listarHistorico(): Promise<VotacaoSemanal[]> {
+    const todas = await this.prisma.votacao.findMany({
+      orderBy: { id: "desc" },
+      select: { id: true },
+    });
+    const resultado: VotacaoSemanal[] = [];
+    for (const item of todas) {
+      const votacao = await this.montarVotacao(item.id);
+      if (votacao) resultado.push(votacao);
+    }
+    return resultado;
+  }
 
-    async registrarIndicacao(
-      votacaoId: number,
-      indicacao: IndicacaoFilme,
-    ): Promise<void> {
-      await prisma.votacaoIndicacao.create({
-        data: {
+  async registrarIndicacao(
+    votacaoId: number,
+    indicacao: IndicacaoFilme,
+  ): Promise<void> {
+    await this.prisma.votacaoIndicacao.create({
+      data: {
+        votacaoId,
+        userId: indicacao.userId,
+        tmdbId: indicacao.filme.id,
+        selecionado: false,
+      },
+    });
+  }
+
+  async salvarSorteio(
+    votacaoId: number,
+    idsSelecionados: readonly number[],
+  ): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.votacaoIndicacao.updateMany({
+        where: {
           votacaoId,
-          userId: indicacao.userId,
-          tmdbId: indicacao.filme.id,
-          selecionado: false,
+          tmdbId: { in: [...idsSelecionados] },
         },
-      });
-    },
-
-    async salvarSorteio(
-      votacaoId: number,
-      idsSelecionados: readonly number[],
-    ): Promise<void> {
-      await prisma.$transaction([
-        prisma.votacaoIndicacao.updateMany({
-          where: {
-            votacaoId,
-            tmdbId: { in: [...idsSelecionados] },
-          },
-          data: { selecionado: true },
-        }),
-        prisma.votacao.update({
-          where: { id: votacaoId },
-          data: { status: "VOTACAO" },
-        }),
-      ]);
-    },
-
-    async registrarVoto(votacaoId: number, voto: Voto): Promise<void> {
-      await prisma.votacaoVoto.create({
-        data: {
-          votacaoId,
-          userId: voto.userId,
-          tmdbId: voto.filme.id,
-          justificativa: voto.justificativa,
-        },
-      });
-    },
-
-    async encerrar(votacaoId: number): Promise<void> {
-      await prisma.votacao.update({
+        data: { selecionado: true },
+      }),
+      this.prisma.votacao.update({
         where: { id: votacaoId },
-        data: { status: "ENCERRADA" },
-      });
-    },
-  };
+        data: { status: "VOTACAO" },
+      }),
+    ]);
+  }
+
+  async registrarVoto(votacaoId: number, voto: Voto): Promise<void> {
+    await this.prisma.votacaoVoto.create({
+      data: {
+        votacaoId,
+        userId: voto.userId,
+        tmdbId: voto.filme.id,
+        justificativa: voto.justificativa,
+      },
+    });
+  }
+
+  async encerrar(votacaoId: number): Promise<void> {
+    await this.prisma.votacao.update({
+      where: { id: votacaoId },
+      data: { status: "ENCERRADA" },
+    });
+  }
 }

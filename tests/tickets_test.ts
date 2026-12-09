@@ -1,37 +1,37 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { criarApp } from "../api/_app.ts";
-import { calcularSeloTicket } from "../domain/ticket.ts";
+import { Ticket } from "../domain/ticket.ts";
 import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
-import { criarJornalRepository } from "../infra/sqlite/jornalRepository.ts";
-import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
-import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
-import { criarTicketRepository } from "../infra/sqlite/ticketRepository.ts";
-import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
-import { criarVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
-import { criarAuthService } from "../services/authService.ts";
-import { criarPortfolioService } from "../services/portfolioService.ts";
-import { criarTicketService } from "../services/ticketService.ts";
-import { criarVotacaoService } from "../services/votacaoService.ts";
+import { SqliteJornalRepository } from "../infra/sqlite/jornalRepository.ts";
+import { SqlitePortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
+import { SqliteSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
+import { SqliteTicketRepository } from "../infra/sqlite/ticketRepository.ts";
+import { SqliteUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
+import { SqliteVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
+import { AuthService } from "../services/authService.ts";
+import { PortfolioService } from "../services/portfolioService.ts";
+import { TicketService } from "../services/ticketService.ts";
+import { VotacaoService } from "../services/votacaoService.ts";
 
 function prepararServicos(db: ReturnType<typeof abrirBancoSqlite>) {
-  const usuarioRepo = criarUsuarioRepository(db);
-  const sessaoRepo = criarSessaoRepository(db);
-  const portfolioRepo = criarPortfolioRepository(db);
-  const votacaoRepo = criarVotacaoRepository(db);
-  const ticketRepo = criarTicketRepository(db);
+  const usuarioRepo = new SqliteUsuarioRepository(db);
+  const sessaoRepo = new SqliteSessaoRepository(db);
+  const portfolioRepo = new SqlitePortfolioRepository(db);
+  const votacaoRepo = new SqliteVotacaoRepository(db);
+  const ticketRepo = new SqliteTicketRepository(db);
 
-  const authService = criarAuthService({ usuarioRepo, sessaoRepo });
-  const portfolioService = criarPortfolioService({
+  const authService = new AuthService({ usuarioRepo, sessaoRepo });
+  const portfolioService = new PortfolioService({
     authService,
     portfolioRepo,
   });
-  const votacaoService = criarVotacaoService({
+  const votacaoService = new VotacaoService({
     authService,
     portfolioRepo,
     votacaoRepo,
   });
-  const ticketService = criarTicketService({
+  const ticketService = new TicketService({
     authService,
     usuarioRepo,
     votacaoRepo,
@@ -213,23 +213,23 @@ Deno.test("Tickets: geração após votação encerrada, resgate, presença manu
 
 Deno.test("API Tickets: endpoints de resgate, presença e listagem no perfil", async () => {
   const db = abrirBancoSqlite(":memory:");
-  const usuarioRepo = criarUsuarioRepository(db);
-  const sessaoRepo = criarSessaoRepository(db);
-  const portfolioRepo = criarPortfolioRepository(db);
-  const votacaoRepo = criarVotacaoRepository(db);
-  const ticketRepo = criarTicketRepository(db);
+  const usuarioRepo = new SqliteUsuarioRepository(db);
+  const sessaoRepo = new SqliteSessaoRepository(db);
+  const portfolioRepo = new SqlitePortfolioRepository(db);
+  const votacaoRepo = new SqliteVotacaoRepository(db);
+  const ticketRepo = new SqliteTicketRepository(db);
 
-  const authService = criarAuthService({ usuarioRepo, sessaoRepo });
-  const portfolioService = criarPortfolioService({
+  const authService = new AuthService({ usuarioRepo, sessaoRepo });
+  const portfolioService = new PortfolioService({
     authService,
     portfolioRepo,
   });
-  const votacaoService = criarVotacaoService({
+  const votacaoService = new VotacaoService({
     authService,
     portfolioRepo,
     votacaoRepo,
   });
-  const ticketService = criarTicketService({
+  const ticketService = new TicketService({
     authService,
     usuarioRepo,
     votacaoRepo,
@@ -348,7 +348,7 @@ Deno.test("API Tickets: endpoints de resgate, presença e listagem no perfil", a
 Deno.test("Selos de Ticket: regra pura de prioridade e integração com Jornal", async () => {
   // 1. Valida todos os 6 selos e a prioridade na função pura do domínio
   assert.equal(
-    calcularSeloTicket({
+    Ticket.calcularSelo({
       indicouVencedor: true,
       votouNoVencedor: true,
       totalTicketsAnteriores: 5,
@@ -358,7 +358,7 @@ Deno.test("Selos de Ticket: regra pura de prioridade e integração com Jornal",
     "CURADOR",
   );
   assert.equal(
-    calcularSeloTicket({
+    Ticket.calcularSelo({
       indicouVencedor: false,
       votouNoVencedor: true,
       totalTicketsAnteriores: 5,
@@ -368,7 +368,7 @@ Deno.test("Selos de Ticket: regra pura de prioridade e integração com Jornal",
     "CRITICO",
   );
   assert.equal(
-    calcularSeloTicket({
+    Ticket.calcularSelo({
       indicouVencedor: false,
       votouNoVencedor: false,
       totalTicketsAnteriores: 2,
@@ -378,7 +378,7 @@ Deno.test("Selos de Ticket: regra pura de prioridade e integração com Jornal",
     "MARATONISTA",
   );
   assert.equal(
-    calcularSeloTicket({
+    Ticket.calcularSelo({
       indicouVencedor: false,
       votouNoVencedor: true,
       totalTicketsAnteriores: 1,
@@ -388,7 +388,7 @@ Deno.test("Selos de Ticket: regra pura de prioridade e integração com Jornal",
     "PROFETA",
   );
   assert.equal(
-    calcularSeloTicket({
+    Ticket.calcularSelo({
       indicouVencedor: false,
       votouNoVencedor: false,
       totalTicketsAnteriores: 0,
@@ -398,7 +398,7 @@ Deno.test("Selos de Ticket: regra pura de prioridade e integração com Jornal",
     "ESTREANTE",
   );
   assert.equal(
-    calcularSeloTicket({
+    Ticket.calcularSelo({
       indicouVencedor: false,
       votouNoVencedor: false,
       totalTicketsAnteriores: 1,
@@ -411,24 +411,24 @@ Deno.test("Selos de Ticket: regra pura de prioridade e integração com Jornal",
   // 2. Integração real com Jornal: usuário que mencionou o filme recebe selo CRITICO
   const db = abrirBancoSqlite(":memory:");
   try {
-    const usuarioRepo = criarUsuarioRepository(db);
-    const sessaoRepo = criarSessaoRepository(db);
-    const portfolioRepo = criarPortfolioRepository(db);
-    const votacaoRepo = criarVotacaoRepository(db);
-    const ticketRepo = criarTicketRepository(db);
-    const jornalRepo = criarJornalRepository(db);
+    const usuarioRepo = new SqliteUsuarioRepository(db);
+    const sessaoRepo = new SqliteSessaoRepository(db);
+    const portfolioRepo = new SqlitePortfolioRepository(db);
+    const votacaoRepo = new SqliteVotacaoRepository(db);
+    const ticketRepo = new SqliteTicketRepository(db);
+    const jornalRepo = new SqliteJornalRepository(db);
 
-    const authService = criarAuthService({ usuarioRepo, sessaoRepo });
-    const portfolioService = criarPortfolioService({
+    const authService = new AuthService({ usuarioRepo, sessaoRepo });
+    const portfolioService = new PortfolioService({
       authService,
       portfolioRepo,
     });
-    const votacaoService = criarVotacaoService({
+    const votacaoService = new VotacaoService({
       authService,
       portfolioRepo,
       votacaoRepo,
     });
-    const ticketService = criarTicketService({
+    const ticketService = new TicketService({
       authService,
       usuarioRepo,
       votacaoRepo,

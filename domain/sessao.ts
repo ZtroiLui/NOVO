@@ -1,4 +1,4 @@
-export interface Sessao {
+export interface DadosSessao {
   readonly token: string;
   readonly userId: number;
   readonly criadaEm: Date;
@@ -6,13 +6,26 @@ export interface Sessao {
   readonly revogadaEm: Date | null;
 }
 
-/** Verifica se a sessão não foi revogada e ainda não expirou. */
-export function sessaoEstaValida(
-  sessao: Sessao,
-  agora: Date = new Date(),
-): boolean {
-  if (sessao.revogadaEm !== null) {
-    return false;
+export class Sessao {
+  public readonly token: string;
+  public readonly userId: number;
+  public readonly criadaEm: Date;
+  public readonly expiraEm: Date;
+  public readonly revogadaEm: Date | null;
+
+  constructor(dados: DadosSessao) {
+    this.token = dados.token;
+    this.userId = dados.userId;
+    this.criadaEm = dados.criadaEm;
+    this.expiraEm = dados.expiraEm;
+    this.revogadaEm = dados.revogadaEm;
   }
-  return sessao.expiraEm.getTime() > agora.getTime();
+
+  /** Verifica se a sessão não foi revogada e ainda não expirou. */
+  estaValida(agora: Date = new Date()): boolean {
+    if (this.revogadaEm !== null) {
+      return false;
+    }
+    return this.expiraEm.getTime() > agora.getTime();
+  }
 }
