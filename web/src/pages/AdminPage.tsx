@@ -4,10 +4,12 @@ import {
   Dices,
   Film,
   Flag,
+  KeyRound,
   Plus,
   RotateCcw,
   Search,
   Shield,
+  Ticket,
   Trash2,
   UserCheck,
 } from "lucide-react";
@@ -17,6 +19,8 @@ import {
   api,
   type FilmeBusca,
   type FilmePortfolio,
+  type ParticipanteTicketDTO,
+  type SessaoPresencialDTO,
   type VotacaoDTO,
 } from "@/api/client";
 import { badgePorStatus } from "@/components/FilmeCard";
@@ -62,6 +66,19 @@ export function AdminPage() {
   const [emailPromover, setEmailPromover] = React.useState("");
   const [promovendo, setPromovendo] = React.useState(false);
 
+  // Estado da aba Sessões & Tickets
+  const [votacaoSessaoId, setVotacaoSessaoId] = React.useState<number | null>(
+    null,
+  );
+  const [sessaoPresencial, setSessaoPresencial] =
+    React.useState<SessaoPresencialDTO | null>(null);
+  const [participantesSessao, setParticipantesSessao] = React.useState<
+    ParticipanteTicketDTO[]
+  >([]);
+  const [codigoCustom, setCodigoCustom] = React.useState("");
+  const [emailPresenca, setEmailPresenca] = React.useState("");
+  const [ocupadoSessao, setOcupadoSessao] = React.useState(false);
+
   const carregarTudo = React.useCallback(async () => {
     try {
       const [resAtual, resHist, resPort] = await Promise.all([
@@ -82,6 +99,48 @@ export function AdminPage() {
       carregarTudo();
     }
   }, [usuario, carregarTudo]);
+
+  const votacoesElegiveis = React.useMemo(
+    () =>
+      historico.filter((v) => v.status === "ENCERRADA" && v.vencedor !== null),
+    [historico],
+  );
+
+  React.useEffect(() => {
+    if (votacoesElegiveis.length === 0) {
+      setVotacaoSessaoId(null);
+      return;
+    }
+    if (
+      votacaoSessaoId === null ||
+      !votacoesElegiveis.some((v) => v.id === votacaoSessaoId)
+    ) {
+      setVotacaoSessaoId(votacoesElegiveis[0].id);
+    }
+  }, [votacoesElegiveis, votacaoSessaoId]);
+
+  const carregarSessao = React.useCallback(async (votacaoId: number) => {
+    try {
+      const res = await api.obterSessaoPresencial(votacaoId);
+      setSessaoPresencial(res.sessao);
+      setParticipantesSessao(res.participantes);
+    } catch (err) {
+      setErro(
+        err instanceof Error
+          ? err.message
+          : "Erro ao carregar sessão presencial",
+      );
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (usuario?.papel === "organizador" && votacaoSessaoId !== null) {
+      void carregarSessao(votacaoSessaoId);
+    } else {
+      setSessaoPresencial(null);
+      setParticipantesSessao([]);
+    }
+  }, [usuario, votacaoSessaoId, carregarSessao]);
 
   if (!usuario || usuario.papel !== "organizador") {
     return (
@@ -243,6 +302,82 @@ export function AdminPage() {
     }
   }
 
+  // --- Ações de Sessões Presenciais & Tickets ---
+
+  async function handleAbrirSessao(e: React.FormEvent) {
+    e.preventDefault();
+    if (votacaoSessaoId === null) return;
+    limparMensagens();
+    setOcupadoSessao(true);
+    try {
+      const res = await api.abrirSessaoPresencial(
+        votacaoSessaoId,
+        codigoCustom.trim() || undefined,
+      );
+      setSessaoPresencial(res.sessao);
+      setCodigoCustom("");
+      setSucesso(
+        `Check-in presencial aberto! Código da sessão: ${res.sessao.codigoAcesso}`,
+      );
+    } catch (err) {
+      setErro(
+        err instanceof Error ? err.message : "Erro ao abrir sessão presencial",
+      );
+    } finally {
+      setOcupadoSessao(false);
+    }
+  }
+
+  async function handleAlternarStatusSessao() {
+    if (votacaoSessaoId === null || !sessaoPresencial) return;
+    limparMensagens();
+    setOcupadoSessao(true);
+    try {
+      const res = await api.alterarStatusSessaoPresencial(
+        votacaoSessaoId,
+        !sessaoPresencial.ativa,
+      );
+      setSessaoPresencial(res.sessao);
+      setSucesso(
+        res.sessao.ativa
+          ? "Check-in presencial reaberto!"
+          : "Check-in presencial encerrado.",
+      );
+    } catch (err) {
+      setErro(
+        err instanceof Error
+          ? err.message
+          : "Erro ao atualizar status da sessão",
+      );
+    } finally {
+      setOcupadoSessao(false);
+    }
+  }
+
+  async function handleRegistrarPresenca(e: React.FormEvent) {
+    e.preventDefault();
+    if (votacaoSessaoId === null) return;
+    limparMensagens();
+    setOcupadoSessao(true);
+    try {
+      const res = await api.registrarPresencaSessao(
+        votacaoSessaoId,
+        emailPresenca,
+      );
+      setEmailPresenca("");
+      setSucesso(
+        `Ticket ${res.ticket.codigoTicket} emitido para ${emailPresenca.trim().toLowerCase()}!`,
+      );
+      await carregarSessao(votacaoSessaoId);
+    } catch (err) {
+      setErro(
+        err instanceof Error ? err.message : "Erro ao registrar presença",
+      );
+    } finally {
+      setOcupadoSessao(false);
+    }
+  }
+
   const idsNoPortfolio = new Set(portfolio.map((f) => f.tmdbId));
 
   return (
@@ -282,6 +417,7 @@ export function AdminPage() {
       <Tabs defaultValue="votacao">
         <TabsList>
           <TabsTrigger value="votacao">Votação Semanal</TabsTrigger>
+          <TabsTrigger value="sessoes">Sessões &amp; Tickets</TabsTrigger>
           <TabsTrigger value="portfolio">Curadoria do Portfólio</TabsTrigger>
           <TabsTrigger value="equipe">Equipe</TabsTrigger>
         </TabsList>
@@ -420,7 +556,191 @@ export function AdminPage() {
           </Card>
         </TabsContent>
 
-        {/* ABA 2: CURADORIA TMDB / PORTFÓLIO */}
+        {/* ABA 2: SESSÕES PRESENCIAIS & TICKETS */}
+        <TabsContent value="sessoes" className="flex flex-col gap-6">
+          {votacoesElegiveis.length === 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Nenhuma votação encerrada com vencedor</CardTitle>
+                <CardDescription>
+                  Encerre uma votação semanal com votos registrados para abrir
+                  a sessão presencial e distribuir tickets aos participantes.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          ) : (
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Selecionar sessão do filme vencedor</CardTitle>
+                  <CardDescription>
+                    Escolha uma votação encerrada para gerenciar o código de
+                    check-in presencial e a lista de presenças.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-wrap gap-2">
+                  {votacoesElegiveis.map((v) => (
+                    <Button
+                      key={v.id}
+                      type="button"
+                      size="sm"
+                      variant={votacaoSessaoId === v.id ? "default" : "neutral"}
+                      onClick={() => setVotacaoSessaoId(v.id)}
+                    >
+                      <Ticket />
+                      #{v.id} · {v.vencedor?.title}
+                    </Button>
+                  ))}
+                </CardContent>
+              </Card>
+
+              <div className="grid gap-6 md:grid-cols-2">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <KeyRound className="size-5" />
+                      Código de check-in presencial
+                    </CardTitle>
+                    <CardDescription>
+                      Projete ou informe este código durante a sessão presencial
+                      para que os participantes resgatem o ticket no próprio
+                      perfil.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-4">
+                    {sessaoPresencial && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-base border-2 border-border bg-sand p-3">
+                        <div>
+                          <span className="block text-xs text-brown">
+                            Código atual
+                          </span>
+                          <span className="font-mono text-xl font-heading">
+                            {sessaoPresencial.codigoAcesso}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant={
+                              sessaoPresencial.ativa ? "default" : "neutral"
+                            }
+                          >
+                            {sessaoPresencial.ativa ? "Aberto" : "Encerrado"}
+                          </Badge>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="neutral"
+                            disabled={ocupadoSessao}
+                            onClick={handleAlternarStatusSessao}
+                          >
+                            {sessaoPresencial.ativa ? "Fechar" : "Reabrir"}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    <form
+                      onSubmit={handleAbrirSessao}
+                      className="flex flex-col gap-3"
+                    >
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="codigoCustom">
+                          Código personalizado (opcional)
+                        </Label>
+                        <Input
+                          id="codigoCustom"
+                          placeholder="Deixe vazio para gerar automaticamente"
+                          value={codigoCustom}
+                          onChange={(e) => setCodigoCustom(e.target.value)}
+                          disabled={ocupadoSessao}
+                          className="font-mono uppercase"
+                        />
+                      </div>
+                      <Button type="submit" disabled={ocupadoSessao}>
+                        <KeyRound />
+                        {sessaoPresencial
+                          ? "Gerar / atualizar código"
+                          : "Abrir check-in presencial"}
+                      </Button>
+                    </form>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <UserCheck className="size-5" />
+                      Registrar presença manual
+                    </CardTitle>
+                    <CardDescription>
+                      Entregue o ticket diretamente informando o e-mail
+                      institucional de quem compareceu à exibição.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <form
+                      onSubmit={handleRegistrarPresenca}
+                      className="flex flex-col gap-4"
+                    >
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="emailPresenca">
+                          E-mail institucional (@unifesp.br)
+                        </Label>
+                        <Input
+                          id="emailPresenca"
+                          type="email"
+                          placeholder="participante@unifesp.br"
+                          value={emailPresenca}
+                          onChange={(e) => setEmailPresenca(e.target.value)}
+                          disabled={ocupadoSessao}
+                          required
+                        />
+                      </div>
+                      <Button type="submit" disabled={ocupadoSessao}>
+                        <Ticket />
+                        Emitir ticket de presença
+                      </Button>
+                    </form>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>
+                    Participantes com ticket ({participantesSessao.length})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-2">
+                  {participantesSessao.length === 0 ? (
+                    <p className="text-sm text-brown">
+                      Nenhum participante recebeu ticket para esta sessão ainda.
+                    </p>
+                  ) : (
+                    participantesSessao.map((p) => (
+                      <div
+                        key={p.ticketId}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-base border-2 border-border bg-background p-3"
+                      >
+                        <Link
+                          to={`/perfil/${p.userId}`}
+                          className="font-heading text-sm hover:underline"
+                        >
+                          {p.nome}
+                        </Link>
+                        <span className="font-mono text-xs text-brown">
+                          {p.codigoTicket}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </CardContent>
+              </Card>
+            </>
+          )}
+        </TabsContent>
+
+        {/* ABA 3: CURADORIA TMDB / PORTFÓLIO */}
         <TabsContent value="portfolio" className="flex flex-col gap-6">
           <Card>
             <CardHeader>

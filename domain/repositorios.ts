@@ -63,6 +63,7 @@ export interface PortfolioRepository {
 export interface VotacaoRepository {
   criar(nSelecionados: number, criadaEm: Date): Promise<VotacaoSemanal>;
   buscarAtual(): Promise<VotacaoSemanal | null>;
+  buscarPorId(votacaoId: number): Promise<VotacaoSemanal | null>;
   listarHistorico(): Promise<VotacaoSemanal[]>;
   registrarIndicacao(votacaoId: number, indicacao: IndicacaoFilme): Promise<void>;
   salvarSorteio(

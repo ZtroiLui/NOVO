@@ -82,6 +82,10 @@ export function criarPrismaVotacaoRepository(
       return await montarVotacao(ultima.id);
     },
 
+    async buscarPorId(votacaoId: number): Promise<VotacaoSemanal | null> {
+      return await montarVotacao(votacaoId);
+    },
+
     async listarHistorico(): Promise<VotacaoSemanal[]> {
       const todas = await prisma.votacao.findMany({
         orderBy: { id: "desc" },

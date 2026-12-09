@@ -2,11 +2,13 @@ import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
 import { criarJornalRepository } from "../infra/sqlite/jornalRepository.ts";
 import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
 import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
+import { criarTicketRepository } from "../infra/sqlite/ticketRepository.ts";
 import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
 import { criarVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
 import { criarAuthService } from "../services/authService.ts";
 import { criarJornalService } from "../services/jornalService.ts";
 import { criarPortfolioService } from "../services/portfolioService.ts";
+import { criarTicketService } from "../services/ticketService.ts";
 import { criarVotacaoService } from "../services/votacaoService.ts";
 import { criarApp } from "./_app.ts";
 
@@ -20,6 +22,7 @@ async function iniciarServidor(): Promise<void> {
   const portfolioRepo = criarPortfolioRepository(db);
   const votacaoRepo = criarVotacaoRepository(db);
   const jornalRepo = criarJornalRepository(db);
+  const ticketRepo = criarTicketRepository(db);
 
   const authService = criarAuthService({ usuarioRepo, sessaoRepo });
   const portfolioService = criarPortfolioService({
@@ -35,6 +38,12 @@ async function iniciarServidor(): Promise<void> {
     authService,
     usuarioRepo,
     jornalRepo,
+  });
+  const ticketService = criarTicketService({
+    authService,
+    usuarioRepo,
+    votacaoRepo,
+    ticketRepo,
   });
 
   const adminEmail = Deno.env.get("ADMIN_EMAIL");
@@ -53,6 +62,7 @@ async function iniciarServidor(): Promise<void> {
     portfolioService,
     votacaoService,
     jornalService,
+    ticketService,
     usuarioRepo,
   });
 

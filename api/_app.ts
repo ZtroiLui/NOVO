@@ -14,8 +14,10 @@ import {
 import type { AuthService } from "../services/authService.ts";
 import type { JornalService } from "../services/jornalService.ts";
 import type { PortfolioService } from "../services/portfolioService.ts";
+import type { TicketService } from "../services/ticketService.ts";
 import type { VotacaoService } from "../services/votacaoService.ts";
 import { criarJornalRouter } from "./jornalRoute.ts";
+import { criarTicketRouter } from "./ticketRoute.ts";
 
 export interface TmdbApiProvider {
   buscarFilmes(nome: string): Promise<FilmeBusca[]>;
@@ -27,6 +29,7 @@ export interface AppDeps {
   readonly portfolioService: PortfolioService;
   readonly votacaoService: VotacaoService;
   readonly jornalService?: JornalService;
+  readonly ticketService?: TicketService;
   readonly usuarioRepo?: UsuarioRepository;
   readonly tmdb?: TmdbApiProvider;
 }
@@ -101,6 +104,10 @@ export function criarApp(deps: AppDeps) {
   }
 
   app.use(express.json());
+
+  if (deps.ticketService) {
+    app.use("/api/tickets", criarTicketRouter(deps.ticketService));
+  }
 
   async function serializarVotacao(votacao: VotacaoSemanal) {
     const votos = await Promise.all(

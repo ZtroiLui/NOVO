@@ -91,6 +91,39 @@ export interface NovaPublicacaoDTO {
   imagens: string[];
 }
 
+export interface FilmeTicketDTO {
+  tmdbId: number;
+  titulo: string;
+  poster: string | null;
+  diretor: string | null;
+  dataLancamento: string | null;
+}
+
+export interface TicketDTO {
+  id: number;
+  userId: number;
+  votacaoId: number;
+  filme: FilmeTicketDTO;
+  codigoTicket: string;
+  obtidoEm: string;
+}
+
+export interface SessaoPresencialDTO {
+  votacaoId: number;
+  filme: FilmeTicketDTO;
+  codigoAcesso: string;
+  ativa: boolean;
+  criadaEm: string;
+}
+
+export interface ParticipanteTicketDTO {
+  ticketId: number;
+  userId: number;
+  nome: string;
+  codigoTicket: string;
+  obtidoEm: string;
+}
+
 function queryJornal(antes?: number) {
   return antes === undefined ? "" : `?antes=${antes}`;
 }
@@ -281,5 +314,53 @@ export const api = {
     }>("/votacao/encerrar", {
       method: "POST",
     });
+  },
+
+  listarTicketsUsuario(userId: number) {
+    return requisitar<{ tickets: TicketDTO[] }>(`/tickets/usuario/${userId}`);
+  },
+
+  resgatarTicket(codigo: string) {
+    return requisitar<{ ticket: TicketDTO }>("/tickets/resgatar", {
+      method: "POST",
+      body: JSON.stringify({ codigo }),
+    });
+  },
+
+  obterSessaoPresencial(votacaoId: number) {
+    return requisitar<{
+      sessao: SessaoPresencialDTO | null;
+      participantes: ParticipanteTicketDTO[];
+    }>(`/tickets/sessoes/${votacaoId}`);
+  },
+
+  abrirSessaoPresencial(votacaoId: number, codigo?: string) {
+    return requisitar<{ sessao: SessaoPresencialDTO }>(
+      `/tickets/sessoes/${votacaoId}`,
+      {
+        method: "POST",
+        body: JSON.stringify(codigo ? { codigo } : {}),
+      },
+    );
+  },
+
+  alterarStatusSessaoPresencial(votacaoId: number, ativa: boolean) {
+    return requisitar<{ sessao: SessaoPresencialDTO }>(
+      `/tickets/sessoes/${votacaoId}/status`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ ativa }),
+      },
+    );
+  },
+
+  registrarPresencaSessao(votacaoId: number, email: string) {
+    return requisitar<{ ticket: TicketDTO }>(
+      `/tickets/sessoes/${votacaoId}/presencas`,
+      {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      },
+    );
   },
 };

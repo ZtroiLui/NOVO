@@ -21,6 +21,7 @@ model Usuario {
   votos      VotacaoVoto[]
 
   publicacoes JornalPublicacao[]
+  tickets     Ticket[]
 
   @@map("usuarios")
 }
@@ -52,6 +53,8 @@ model PortfolioFilme {
   adicionadoPor Usuario            @relation(fields: [adicionadoPorId], references: [id])
   indicacoes    VotacaoIndicacao[]
   votos         VotacaoVoto[]
+  sessoes       SessaoPresencial[]
+  tickets       Ticket[]
 
   @@map("portfolio_filmes")
 }
@@ -62,8 +65,10 @@ model Votacao {
   nSelecionados Int      @map("n_selecionados")
   criadaEm      DateTime @map("criada_em")
 
-  indicacoes VotacaoIndicacao[]
-  votos      VotacaoVoto[]
+  indicacoes       VotacaoIndicacao[]
+  votos            VotacaoVoto[]
+  sessaoPresencial SessaoPresencial?
+  tickets          Ticket[]
 
   @@map("votacoes")
 }
@@ -122,4 +127,34 @@ model JornalImagem {
 
   @@id([publicacaoId, ordem])
   @@map("jornal_imagens")
+}
+
+model SessaoPresencial {
+  votacaoId    Int      @id @map("votacao_id")
+  tmdbId       Int      @map("tmdb_id")
+  codigoAcesso String   @unique @map("codigo_acesso")
+  ativa        Boolean  @default(true)
+  criadaEm     DateTime @map("criada_em")
+
+  votacao Votacao        @relation(fields: [votacaoId], references: [id], onDelete: Cascade)
+  filme   PortfolioFilme @relation(fields: [tmdbId], references: [tmdbId])
+
+  @@map("sessoes_presenciais")
+}
+
+model Ticket {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @map("user_id")
+  votacaoId    Int      @map("votacao_id")
+  tmdbId       Int      @map("tmdb_id")
+  codigoTicket String   @unique @map("codigo_ticket")
+  obtidoEm     DateTime @map("obtido_em")
+
+  usuario Usuario        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  votacao Votacao        @relation(fields: [votacaoId], references: [id], onDelete: Cascade)
+  filme   PortfolioFilme @relation(fields: [tmdbId], references: [tmdbId])
+
+  @@unique([votacaoId, userId])
+  @@index([userId, id])
+  @@map("tickets")
 }
