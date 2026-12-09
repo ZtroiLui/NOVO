@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import process from "node:process";
 // @ts-types="npm:@types/express@4.17.21"
 import express from "express";
@@ -103,7 +104,7 @@ export function criarApp(deps: AppDeps) {
     app.use("/api/jornal", criarJornalRouter(deps.jornalService));
   }
 
-  app.use(express.json());
+  app.use(express.json({ limit: "300kb" }));
 
   if (deps.ticketService) {
     app.use("/api/tickets", criarTicketRouter(deps.ticketService));
@@ -130,6 +131,7 @@ export function criarApp(deps: AppDeps) {
       nSelecionados: votacao.getNSelecionados(),
       aberta: votacao.estaAberta(),
       indicados: votacao.getIndicados(),
+      usuariosQueIndicaram: [...votacao.getUsuariosQueIndicaram()],
       selecionados: votacao.getSelecionados(),
       votos,
       vencedor:
@@ -226,20 +228,66 @@ export function criarApp(deps: AppDeps) {
     },
   );
 
-  // --- Busca TMDB (Curadoria Organizador) ---
+  app.put(
+    "/api/usuarios/perfil",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const token = extrairBearerToken(req);
+        const corpo = req.body && typeof req.body === "object" ? req.body : {};
+        const nome = corpo.nome !== undefined ? String(corpo.nome) : undefined;
+        let fotoPerfil: string | null | undefined;
+        if (corpo.fotoPerfil === null) {
+          fotoPerfil = null;
+        } else if (typeof corpo.fotoPerfil === "string") {
+          fotoPerfil = corpo.fotoPerfil;
+        } else if (corpo.fotoPerfil !== undefined) {
+          res.status(400).json({ erro: "Foto de perfil inválida" });
+          return;
+        }
+
+        const usuario = await deps.authService.atualizarPerfil(token, {
+          nome,
+          fotoPerfil,
+        });
+        res.json({ usuario });
+      } catch (erro) {
+        next(erro);
+      }
+    },
+  );
+
+  app.get(
+    "/api/usuarios/:id/foto",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const userId = Number(req.params.id);
+        if (!Number.isInteger(userId) || userId <= 0) {
+          res.status(400).json({ erro: "ID de usuário inválido" });
+          return;
+        }
+        const foto = await deps.authService.obterFotoPerfil(userId);
+        if (!foto) {
+          res.status(404).json({ erro: "Foto de perfil não encontrada" });
+          return;
+        }
+        res.setHeader("Content-Type", "image/jpeg");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "public, max-age=86400");
+        res.send(Buffer.from(foto));
+      } catch (erro) {
+        next(erro);
+      }
+    },
+  );
+
+  // --- Busca TMDB (Usuários autenticados: Curadoria e Menção no Jornal) ---
 
   app.get(
     "/api/tmdb/buscar",
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const token = extrairBearerToken(req);
-        const ator = await deps.authService.obterUsuarioAutenticado(token);
-        if (!ehOrganizador(ator)) {
-          res.status(403).json({
-            erro: "Apenas organizadores podem buscar no TMDB",
-          });
-          return;
-        }
+        await deps.authService.obterUsuarioAutenticado(token);
         const query = String(req.query.q ?? "").trim();
         if (!query) {
           res.status(400).json({ erro: "Informe o parâmetro de busca 'q'" });
@@ -508,6 +556,16 @@ export function criarApp(deps: AppDeps) {
 
   // Middleware global de tratamento de erros
   app.use((erro: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (erro && typeof erro === "object" && "type" in erro) {
+      if (erro.type === "entity.too.large") {
+        res.status(413).json({ erro: "Foto de perfil muito grande" });
+        return;
+      }
+      if (erro.type === "entity.parse.failed") {
+        res.status(400).json({ erro: "JSON inválido" });
+        return;
+      }
+    }
     if (erro instanceof Error) {
       const status = statusHttpParaErro(erro.message);
       res.status(status).json({ erro: erro.message });

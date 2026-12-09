@@ -1,12 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
-import type {
-  FilmeTicket,
-  NovaSessaoPresencialInput,
-  NovoTicketInput,
-  ParticipanteTicket,
-  SessaoPresencial,
-  Ticket,
-  TicketRepository,
+import {
+  type FilmeTicket,
+  lerSeloTicket,
+  type NovaSessaoPresencialInput,
+  type NovoTicketInput,
+  type ParticipanteTicket,
+  type SessaoPresencial,
+  type Ticket,
+  type TicketRepository,
 } from "../../domain/ticket.ts";
 
 function lerFilmeTicket(row: Record<string, unknown>): FilmeTicket {
@@ -44,6 +45,7 @@ function rowParaTicket(row: Record<string, unknown>): Ticket {
     votacaoId: row.votacao_id,
     filme: lerFilmeTicket(row),
     codigoTicket: row.codigo_ticket,
+    selo: lerSeloTicket(row.selo),
     obtidoEm: new Date(row.obtido_em),
   };
 }
@@ -86,7 +88,7 @@ function rowParaParticipante(row: Record<string, unknown>): ParticipanteTicket {
 }
 
 const SELECT_TICKET = `
-  SELECT t.id, t.user_id, t.votacao_id, t.tmdb_id, t.codigo_ticket, t.obtido_em,
+  SELECT t.id, t.user_id, t.votacao_id, t.tmdb_id, t.codigo_ticket, t.selo, t.obtido_em,
          p.titulo, p.poster, p.diretor, p.data_lancamento
   FROM tickets t
   JOIN portfolio_filmes p ON p.tmdb_id = t.tmdb_id
@@ -102,8 +104,8 @@ const SELECT_SESSAO = `
 /** Cria o repositório SQLite de tickets e sessões presenciais via composição. */
 export function criarTicketRepository(db: DatabaseSync): TicketRepository {
   const stmtInserirTicket = db.prepare(`
-    INSERT INTO tickets (user_id, votacao_id, tmdb_id, codigo_ticket, obtido_em)
-    VALUES (?, ?, ?, ?, ?)
+    INSERT INTO tickets (user_id, votacao_id, tmdb_id, codigo_ticket, selo, obtido_em)
+    VALUES (?, ?, ?, ?, ?, ?)
     RETURNING id
   `);
 
@@ -155,6 +157,7 @@ export function criarTicketRepository(db: DatabaseSync): TicketRepository {
         dados.votacaoId,
         dados.tmdbId,
         dados.codigoTicket,
+        dados.selo,
         dados.obtidoEm.toISOString(),
       );
       if (!inserido || typeof inserido.id !== "number") {

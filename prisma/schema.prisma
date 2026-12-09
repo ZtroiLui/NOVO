@@ -8,12 +8,14 @@ datasource db {
 }
 
 model Usuario {
-  id        Int      @id @default(autoincrement())
-  nome      String
-  email     String   @unique
-  senhaHash String   @map("senha_hash")
-  papel     String   // "membro" | "organizador"
-  criadoEm  DateTime @map("criado_em")
+  id                     Int       @id @default(autoincrement())
+  nome                   String
+  email                  String    @unique
+  senhaHash              String    @map("senha_hash")
+  papel                  String    // "membro" | "organizador"
+  criadoEm               DateTime  @map("criado_em")
+  fotoPerfil             Bytes?    @map("foto_perfil")
+  fotoPerfilAtualizadaEm DateTime? @map("foto_perfil_atualizada_em")
 
   sessoes    Sessao[]
   filmes     PortfolioFilme[]
@@ -103,11 +105,14 @@ model VotacaoVoto {
 }
 
 model JornalPublicacao {
-  id       Int      @id @default(autoincrement())
-  autorId  Int      @map("autor_id")
-  texto    String
-  paiId    Int?     @map("pai_id")
-  criadaEm DateTime @map("criada_em")
+  id          Int      @id @default(autoincrement())
+  autorId     Int      @map("autor_id")
+  texto       String
+  paiId       Int?     @map("pai_id")
+  criadaEm    DateTime @map("criada_em")
+  filmeTmdbId Int?     @map("filme_tmdb_id")
+  filmeTitulo String?  @map("filme_titulo")
+  filmePoster String?  @map("filme_poster")
 
   autor     Usuario           @relation(fields: [autorId], references: [id])
   pai       JornalPublicacao? @relation("JornalRespostas", fields: [paiId], references: [id], onDelete: Cascade)
@@ -148,6 +153,7 @@ model Ticket {
   votacaoId    Int      @map("votacao_id")
   tmdbId       Int      @map("tmdb_id")
   codigoTicket String   @unique @map("codigo_ticket")
+  selo         String   @default("PLATEIA")
   obtidoEm     DateTime @map("obtido_em")
 
   usuario Usuario        @relation(fields: [userId], references: [id], onDelete: Cascade)

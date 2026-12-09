@@ -3,12 +3,17 @@ import {
   AlertCircle,
   ArrowLeft,
   Calendar,
+  Camera,
   CheckCircle2,
+  Pencil,
+  Save,
   Ticket,
-  UserRound,
+  Trash2,
+  X,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { api, type TicketDTO } from "@/api/client";
+import { AvatarUsuario } from "@/components/AvatarUsuario";
 import { JornalLista } from "@/components/JornalLista";
 import { TicketCard } from "@/components/TicketCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -24,10 +29,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/AuthContext";
+import { prepararFotoPerfil } from "@/lib/fotoPerfil";
 import { usePaginaJornal } from "@/lib/usePaginaJornal";
 
 function Perfil({ id }: { id: number }) {
-  const { usuario } = useAuth();
+  const { usuario, atualizarUsuario } = useAuth();
   const buscar = React.useCallback(
     (antes?: number) => api.obterPerfilJornal(id, antes),
     [id],
@@ -45,6 +51,92 @@ function Perfil({ id }: { id: number }) {
   const [sucessoResgate, setSucessoResgate] = React.useState<string | null>(
     null,
   );
+
+  // Estado da edição de nome e foto de perfil
+  const [editandoPerfil, setEditandoPerfil] = React.useState(false);
+  const [novoNome, setNovoNome] = React.useState("");
+  const [novaFoto, setNovaFoto] = React.useState<string | null | undefined>(
+    undefined,
+  );
+  const [preparandoFoto, setPreparandoFoto] = React.useState(false);
+  const [salvandoPerfil, setSalvandoPerfil] = React.useState(false);
+  const [erroPerfil, setErroPerfil] = React.useState<string | null>(null);
+  const [sucessoPerfil, setSucessoPerfil] = React.useState<string | null>(null);
+  const inputFotoRef = React.useRef<HTMLInputElement>(null);
+
+  function abrirEdicaoPerfil() {
+    if (!perfil) return;
+    setNovoNome(perfil.nome);
+    setNovaFoto(undefined);
+    setErroPerfil(null);
+    setSucessoPerfil(null);
+    setEditandoPerfil(true);
+  }
+
+  function cancelarEdicaoPerfil() {
+    setEditandoPerfil(false);
+    setNovaFoto(undefined);
+    setErroPerfil(null);
+  }
+
+  async function handleSelecionarFoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const arquivo = e.target.files?.[0];
+    e.target.value = "";
+    if (!arquivo) return;
+    setErroPerfil(null);
+    setPreparandoFoto(true);
+    try {
+      const dataUrl = await prepararFotoPerfil(arquivo);
+      setNovaFoto(dataUrl);
+    } catch (err) {
+      setErroPerfil(
+        err instanceof Error ? err.message : "Erro ao preparar foto de perfil.",
+      );
+    } finally {
+      setPreparandoFoto(false);
+    }
+  }
+
+  async function handleSalvarPerfil(e: React.FormEvent) {
+    e.preventDefault();
+    if (!perfil || salvandoPerfil || preparandoFoto) return;
+
+    const nomeLimpo = novoNome.trim();
+    if (!nomeLimpo) {
+      setErroPerfil("Informe um nome válido.");
+      return;
+    }
+
+    const dados: { nome?: string; fotoPerfil?: string | null } = {};
+    if (nomeLimpo !== perfil.nome) {
+      dados.nome = nomeLimpo;
+    }
+    if (novaFoto !== undefined) {
+      dados.fotoPerfil = novaFoto;
+    }
+
+    if (dados.nome === undefined && dados.fotoPerfil === undefined) {
+      setEditandoPerfil(false);
+      return;
+    }
+
+    setErroPerfil(null);
+    setSalvandoPerfil(true);
+    try {
+      const res = await api.atualizarPerfil(dados);
+      atualizarUsuario(res.usuario);
+      await pagina.carregar();
+      setEditandoPerfil(false);
+      setNovaFoto(undefined);
+      setSucessoPerfil("Perfil atualizado com sucesso!");
+    } catch (err) {
+      setErroPerfil(
+        err instanceof Error ? err.message : "Erro ao atualizar perfil.",
+      );
+    } finally {
+      setSalvandoPerfil(false);
+    }
+  }
 
   const carregarTickets = React.useCallback(async () => {
     setCarregandoTickets(true);
@@ -101,39 +193,155 @@ function Perfil({ id }: { id: number }) {
       {perfil && (
         <>
           <Card className="overflow-hidden gap-0 py-0">
-            <div className="border-b-2 border-border bg-main px-6 py-4 font-mono text-xs uppercase">
-              {ehProprioPerfil ? "Meu perfil" : "Perfil de cinéfilo"} ·
-              Filmático
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-border bg-main px-6 py-4">
+              <span className="font-mono text-xs uppercase">
+                {ehProprioPerfil ? "Meu perfil" : "Perfil de cinéfilo"} ·
+                Filmático
+              </span>
+              {ehProprioPerfil && !editandoPerfil && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="neutral"
+                  onClick={abrirEdicaoPerfil}
+                >
+                  <Pencil />
+                  Editar perfil
+                </Button>
+              )}
             </div>
-            <CardContent className="flex flex-wrap items-center gap-4 p-6">
-              <div className="flex size-20 shrink-0 items-center justify-center rounded-base border-2 border-border bg-sand shadow-shadow">
-                <UserRound className="size-10" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <h1 className="break-words text-3xl font-heading">
-                  {perfil.nome}
-                </h1>
-                <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <Badge
-                    variant={
-                      perfil.papel === "organizador" ? "brown" : "sand"
-                    }
-                  >
-                    {perfil.papel}
-                  </Badge>
-                  <Badge variant="default" className="font-mono">
-                    <Ticket className="size-3.5" />
-                    {tickets.length}{" "}
-                    {tickets.length === 1 ? "ticket" : "tickets"}
-                  </Badge>
-                  <span className="inline-flex items-center gap-1 text-xs text-brown">
-                    <Calendar className="size-4" /> Desde{" "}
-                    {new Intl.DateTimeFormat("pt-BR", {
-                      dateStyle: "medium",
-                    }).format(new Date(perfil.criadoEm))}
-                  </span>
+            <CardContent className="flex flex-col gap-5 p-6">
+              <div className="flex flex-wrap items-center gap-4">
+                <AvatarUsuario
+                  userId={perfil.id}
+                  nome={perfil.nome}
+                  fotoAtualizadaEm={perfil.fotoPerfilAtualizadaEm}
+                  previewSrc={editandoPerfil ? novaFoto : undefined}
+                  tamanho="lg"
+                  className="shadow-shadow"
+                />
+                <div className="min-w-0 flex-1">
+                  <h1 className="break-words text-3xl font-heading">
+                    {perfil.nome}
+                  </h1>
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <Badge
+                      variant={
+                        perfil.papel === "organizador" ? "brown" : "sand"
+                      }
+                    >
+                      {perfil.papel}
+                    </Badge>
+                    <Badge variant="default" className="font-mono">
+                      <Ticket className="size-3.5" />
+                      {tickets.length}{" "}
+                      {tickets.length === 1 ? "ticket" : "tickets"}
+                    </Badge>
+                    <span className="inline-flex items-center gap-1 text-xs text-brown">
+                      <Calendar className="size-4" /> Desde{" "}
+                      {new Intl.DateTimeFormat("pt-BR", {
+                        dateStyle: "medium",
+                      }).format(new Date(perfil.criadoEm))}
+                    </span>
+                  </div>
                 </div>
               </div>
+
+              {sucessoPerfil && !editandoPerfil && (
+                <Alert variant="warm">
+                  <CheckCircle2 />
+                  <AlertDescription>{sucessoPerfil}</AlertDescription>
+                </Alert>
+              )}
+
+              {ehProprioPerfil && editandoPerfil && (
+                <form
+                  onSubmit={handleSalvarPerfil}
+                  className="flex flex-col gap-4 rounded-base border-2 border-border bg-sand p-4"
+                >
+                  {erroPerfil && (
+                    <Alert variant="destructive">
+                      <AlertCircle />
+                      <AlertDescription>{erroPerfil}</AlertDescription>
+                    </Alert>
+                  )}
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="nomePerfil">Nome de exibição</Label>
+                    <Input
+                      id="nomePerfil"
+                      value={novoNome}
+                      onChange={(e) => setNovoNome(e.target.value)}
+                      maxLength={80}
+                      disabled={salvandoPerfil}
+                      required
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <Label>Foto de perfil</Label>
+                    <input
+                      ref={inputFotoRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                      hidden
+                      onChange={handleSelecionarFoto}
+                      disabled={salvandoPerfil || preparandoFoto}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="neutral"
+                        disabled={salvandoPerfil || preparandoFoto}
+                        onClick={() => inputFotoRef.current?.click()}
+                      >
+                        <Camera />
+                        {preparandoFoto ? "Preparando..." : "Escolher foto"}
+                      </Button>
+                      {(perfil.fotoPerfilAtualizadaEm ||
+                        (novaFoto !== undefined && novaFoto !== null)) &&
+                        novaFoto !== null && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="neutral"
+                            disabled={salvandoPerfil || preparandoFoto}
+                            onClick={() => setNovaFoto(null)}
+                          >
+                            <Trash2 />
+                            Remover foto
+                          </Button>
+                        )}
+                    </div>
+                    <p className="text-xs text-brown">
+                      A imagem é ajustada automaticamente para formato quadrado
+                      (JPEG até 120 KB).
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="neutral"
+                      disabled={salvandoPerfil}
+                      onClick={cancelarEdicaoPerfil}
+                    >
+                      <X />
+                      Cancelar
+                    </Button>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={salvandoPerfil || preparandoFoto}
+                    >
+                      <Save />
+                      {salvandoPerfil ? "Salvando..." : "Salvar alterações"}
+                    </Button>
+                  </div>
+                </form>
+              )}
             </CardContent>
           </Card>
 

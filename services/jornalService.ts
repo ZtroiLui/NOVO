@@ -1,4 +1,5 @@
 import {
+  type FilmeMencionadoJornal,
   type FiltroJornal,
   type JornalRepository,
   MAX_BYTES_IMAGEM,
@@ -6,6 +7,7 @@ import {
   type PerfilJornal,
   type PublicacaoJornal,
   TAMANHO_PAGINA_JORNAL,
+  validarFilmeMencionadoJornal,
   validarTextoJornal,
 } from "../domain/jornal.ts";
 import type { UsuarioRepository } from "../domain/repositorios.ts";
@@ -27,6 +29,7 @@ export class ErroJornal extends Error {
 export interface EntradaPublicacaoJornal {
   readonly texto?: unknown;
   readonly imagens?: unknown;
+  readonly filmeMencionado?: unknown;
 }
 
 export interface PaginaJornal {
@@ -114,6 +117,17 @@ function validarTexto(valor: unknown): string {
   }
 }
 
+function validarFilmeMencionado(valor: unknown): FilmeMencionadoJornal | null {
+  try {
+    return validarFilmeMencionadoJornal(valor);
+  } catch (erro) {
+    throw new ErroJornal(
+      400,
+      erro instanceof Error ? erro.message : "Filme mencionado inválido.",
+    );
+  }
+}
+
 /** Cria o serviço de aplicação do Jornal do Filmático via composição. */
 export function criarJornalService(deps: JornalServiceDeps): JornalService {
   async function paginar(filtro: Omit<FiltroJornal, "limite">): Promise<PaginaJornal> {
@@ -159,8 +173,12 @@ export function criarJornalService(deps: JornalServiceDeps): JornalService {
 
       const texto = validarTexto(entrada.texto);
       const imagens = validarImagens(entrada.imagens);
-      if (!texto && imagens.length === 0) {
-        throw new ErroJornal(400, "Escreva um texto ou adicione pelo menos uma foto.");
+      const filmeMencionado = validarFilmeMencionado(entrada.filmeMencionado);
+      if (!texto && imagens.length === 0 && !filmeMencionado) {
+        throw new ErroJornal(
+          400,
+          "Escreva um texto, adicione uma foto ou mencione um filme.",
+        );
       }
 
       return await deps.jornalRepo.criar({
@@ -169,6 +187,7 @@ export function criarJornalService(deps: JornalServiceDeps): JornalService {
         paiId: paiId ?? null,
         criadaEm: new Date(),
         imagens,
+        filmeMencionado,
       });
     },
 
@@ -197,6 +216,7 @@ export function criarJornalService(deps: JornalServiceDeps): JornalService {
           nome: usuario.nome,
           papel: usuario.papel,
           criadoEm: usuario.criadoEm,
+          fotoPerfilAtualizadaEm: usuario.fotoPerfilAtualizadaEm ?? null,
         },
         ...pagina,
       };

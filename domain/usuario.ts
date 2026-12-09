@@ -12,6 +12,7 @@ export interface UsuarioBase {
   readonly nome: string;
   readonly email: string;
   readonly criadoEm: Date;
+  readonly fotoPerfilAtualizadaEm?: Date | null;
 }
 
 export type Membro = UsuarioBase & { readonly papel: "membro" };
@@ -20,12 +21,19 @@ export type Usuario = Membro | Organizador;
 
 const EMAIL_INSTITUCIONAL_REGEX = /^[^\s@]+@unifesp\.br$/i;
 const TAMANHO_MINIMO_SENHA = 6;
+export const TAMANHO_MAXIMO_NOME = 80;
+export const MAX_BYTES_FOTO_PERFIL = 120_000;
 
-/** Normaliza e valida que o nome não é vazio. */
+/** Normaliza e valida que o nome não é vazio e respeita o limite. */
 export function validarNome(nome: string): string {
   const normalizado = nome.trim();
   if (normalizado.length === 0) {
     throw new Error("Nome é obrigatório");
+  }
+  if (normalizado.length > TAMANHO_MAXIMO_NOME) {
+    throw new Error(
+      `Nome deve ter no máximo ${TAMANHO_MAXIMO_NOME} caracteres`,
+    );
   }
   return normalizado;
 }

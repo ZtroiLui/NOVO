@@ -2,6 +2,48 @@ import type { TmdbMovie } from "./filme.ts";
 import { ehOrganizador, type Usuario } from "./usuario.ts";
 import type { VotacaoSemanal } from "./votacaoSemanal.ts";
 
+export type SeloTicket =
+  | "CURADOR"
+  | "CRITICO"
+  | "MARATONISTA"
+  | "PROFETA"
+  | "ESTREANTE"
+  | "PLATEIA";
+
+export interface ContextoSeloTicket {
+  readonly indicouVencedor: boolean;
+  readonly votouNoVencedor: boolean;
+  readonly totalTicketsAnteriores: number;
+  readonly mencionouFilmeNoJornal: boolean;
+  readonly totalPublicacoesJornal: number;
+}
+
+/** Define o selo do ticket seguindo a ordem de prioridade do cineclube. */
+export function calcularSeloTicket(ctx: ContextoSeloTicket): SeloTicket {
+  if (ctx.indicouVencedor) return "CURADOR";
+  if (ctx.mencionouFilmeNoJornal || ctx.totalPublicacoesJornal >= 3) {
+    return "CRITICO";
+  }
+  if (ctx.totalTicketsAnteriores >= 2) return "MARATONISTA";
+  if (ctx.votouNoVencedor) return "PROFETA";
+  if (ctx.totalTicketsAnteriores === 0) return "ESTREANTE";
+  return "PLATEIA";
+}
+
+export function lerSeloTicket(valor: unknown): SeloTicket {
+  if (
+    valor === "CURADOR" ||
+    valor === "CRITICO" ||
+    valor === "MARATONISTA" ||
+    valor === "PROFETA" ||
+    valor === "ESTREANTE" ||
+    valor === "PLATEIA"
+  ) {
+    return valor;
+  }
+  return "PLATEIA";
+}
+
 export interface FilmeTicket {
   readonly tmdbId: number;
   readonly titulo: string;
@@ -16,6 +58,7 @@ export interface Ticket {
   readonly votacaoId: number;
   readonly filme: FilmeTicket;
   readonly codigoTicket: string;
+  readonly selo: SeloTicket;
   readonly obtidoEm: Date;
 }
 
@@ -40,6 +83,7 @@ export interface NovoTicketInput {
   readonly votacaoId: number;
   readonly tmdbId: number;
   readonly codigoTicket: string;
+  readonly selo: SeloTicket;
   readonly obtidoEm: Date;
 }
 

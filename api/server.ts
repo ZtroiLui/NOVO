@@ -44,6 +44,7 @@ async function iniciarServidor(): Promise<void> {
     usuarioRepo,
     votacaoRepo,
     ticketRepo,
+    jornalRepo,
   });
 
   const adminEmail = Deno.env.get("ADMIN_EMAIL");

@@ -1,5 +1,7 @@
+import type { JornalRepository } from "../domain/jornal.ts";
 import type { UsuarioRepository, VotacaoRepository } from "../domain/repositorios.ts";
 import {
+  calcularSeloTicket,
   exigirVotacaoComVencedor,
   type ParticipanteTicket,
   podeGerenciarSessoesPresenciais,
@@ -9,6 +11,7 @@ import {
   validarCodigoAcessoSessao,
 } from "../domain/ticket.ts";
 import { type Usuario, validarEmailInstitucional } from "../domain/usuario.ts";
+import type { VotacaoSemanal } from "../domain/votacaoSemanal.ts";
 import type { AuthService } from "./authService.ts";
 
 const ALFABETO_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -28,6 +31,7 @@ export interface TicketServiceDeps {
   readonly usuarioRepo: UsuarioRepository;
   readonly votacaoRepo: VotacaoRepository;
   readonly ticketRepo: TicketRepository;
+  readonly jornalRepo?: JornalRepository;
 }
 
 export interface DetalhesSessaoPresencial {
@@ -107,7 +111,8 @@ export function criarTicketService(deps: TicketServiceDeps): TicketService {
       throw new ErroTicket(404, "Votação não encontrada");
     }
     try {
-      return exigirVotacaoComVencedor(votacao);
+      const { vencedor } = exigirVotacaoComVencedor(votacao);
+      return { votacao, votacaoId, vencedor };
     } catch (erro) {
       throw new ErroTicket(
         409,
@@ -118,6 +123,7 @@ export function criarTicketService(deps: TicketServiceDeps): TicketService {
 
   async function emitirParaUsuario(
     userId: number,
+    votacao: VotacaoSemanal,
     votacaoId: number,
     tmdbId: number,
     mensagemDuplicado: string,
@@ -129,11 +135,28 @@ export function criarTicketService(deps: TicketServiceDeps): TicketService {
     if (existente) {
       throw new ErroTicket(409, mensagemDuplicado);
     }
+
+    const ticketsAnteriores = await deps.ticketRepo.listarTicketsPorUsuario(
+      userId,
+    );
+    const atividadeJornal = deps.jornalRepo
+      ? await deps.jornalRepo.obterResumoAtividadeUsuario(userId, tmdbId)
+      : { totalPublicacoes: 0, mencionouFilme: false };
+
+    const selo = calcularSeloTicket({
+      indicouVencedor: votacao.usuarioIndicouFilme(userId, tmdbId),
+      votouNoVencedor: votacao.usuarioVotouNoFilme(userId, tmdbId),
+      totalTicketsAnteriores: ticketsAnteriores.length,
+      mencionouFilmeNoJornal: atividadeJornal.mencionouFilme,
+      totalPublicacoesJornal: atividadeJornal.totalPublicacoes,
+    });
+
     return await deps.ticketRepo.emitirTicket({
       userId,
       votacaoId,
       tmdbId,
       codigoTicket: gerarCodigoTicket(votacaoId, userId),
+      selo,
       obtidoEm: new Date(),
     });
   }
@@ -210,7 +233,7 @@ export function criarTicketService(deps: TicketServiceDeps): TicketService {
       emailParticipante: string,
     ): Promise<Ticket> {
       await exigirOrganizador(token);
-      const { vencedor } = await validarVotacaoElegivel(votacaoId);
+      const { votacao, vencedor } = await validarVotacaoElegivel(votacaoId);
 
       let email: string;
       try {
@@ -229,6 +252,7 @@ export function criarTicketService(deps: TicketServiceDeps): TicketService {
 
       return await emitirParaUsuario(
         registro.usuario.id,
+        votacao,
         votacaoId,
         vencedor.id,
         "Este participante já possui ticket para esta sessão presencial",
@@ -262,9 +286,12 @@ export function criarTicketService(deps: TicketServiceDeps): TicketService {
         );
       }
 
-      const { vencedor } = await validarVotacaoElegivel(sessao.votacaoId);
+      const { votacao, vencedor } = await validarVotacaoElegivel(
+        sessao.votacaoId,
+      );
       return await emitirParaUsuario(
         usuario.id,
+        votacao,
         sessao.votacaoId,
         vencedor.id,
         "Você já possui o ticket desta sessão presencial",

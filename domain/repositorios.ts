@@ -23,11 +23,19 @@ export interface NovoUsuarioInput {
   readonly criadoEm: Date;
 }
 
+export interface AtualizarPerfilInput {
+  readonly nome?: string;
+  readonly fotoPerfil?: Uint8Array | null;
+  readonly fotoPerfilAtualizadaEm?: Date | null;
+}
+
 export interface UsuarioRepository {
   criar(dados: NovoUsuarioInput): Promise<Usuario>;
   buscarPorEmail(email: string): Promise<UsuarioComCredenciais | null>;
   buscarPorId(id: number): Promise<Usuario | null>;
   atualizarPapel(id: number, papel: PapelUsuario): Promise<Usuario>;
+  atualizarPerfil(id: number, dados: AtualizarPerfilInput): Promise<Usuario>;
+  buscarFotoPerfil(id: number): Promise<Uint8Array | null>;
 }
 
 export interface SessaoRepository {

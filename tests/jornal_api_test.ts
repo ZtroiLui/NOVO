@@ -23,6 +23,25 @@ Deno.test("API Jornal: sessão obrigatória para escrever, leitura pública, sta
     portfolioService: criarPortfolioService({ authService, portfolioRepo }),
     votacaoService: criarVotacaoService({ authService, portfolioRepo, votacaoRepo: criarVotacaoRepository(db) }),
     jornalService: criarJornalService({ authService, usuarioRepo, jornalRepo: criarJornalRepository(db) }),
+    tmdb: {
+      buscarFilmes: (nome) =>
+        Promise.resolve([
+          {
+            id: 157336,
+            titulo: `Interestelar (${nome})`,
+            poster: "https://image.tmdb.org/t/p/w500/interestelar.jpg",
+          },
+        ]),
+      buscarDetalhesFilmePorId: (id) =>
+        Promise.resolve({
+          id,
+          title: "Interestelar",
+          poster_path: "https://image.tmdb.org/t/p/w500/interestelar.jpg",
+          overview: "",
+          release_date: "2014-11-05",
+          director: "Christopher Nolan",
+        }),
+    },
   });
   const server = app.listen(0);
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
@@ -58,6 +77,38 @@ Deno.test("API Jornal: sessão obrigatória para escrever, leitura pública, sta
     assert.equal((await fetch(`${base}/jornal?antes=abc`)).status, 400);
     assert.equal((await enviar("/jornal", { texto: "a".repeat(1_300_000) }, token)).status, 413);
     assert.equal((await fetch(base)).status, 200);
+
+    // Membro autenticado pode buscar qualquer filme na API do TMDB para mencionar no Jornal
+    const buscaMembro = await fetch(`${base}/tmdb/buscar?q=Interestelar`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(buscaMembro.status, 200);
+    const { filmes } = await buscaMembro.json();
+    assert.equal(filmes[0].id, 157336);
+
+    // Rejeita filme mencionado com URL de pôster inválida
+    const mencaoInvalida = await enviar("/jornal", {
+      texto: "Teste",
+      filmeMencionado: { tmdbId: 157336, titulo: "Interestelar", poster: "https://evil.example/a.jpg" },
+    }, token);
+    assert.equal(mencaoInvalida.status, 400);
+
+    // Publicação mencionando filme fora do portfólio (mesmo sem texto)
+    const criacaoComFilme = await enviar("/jornal", {
+      texto: "",
+      filmeMencionado: {
+        tmdbId: 157336,
+        titulo: "Interestelar",
+        poster: "https://image.tmdb.org/t/p/w500/interestelar.jpg",
+      },
+    }, token);
+    assert.equal(criacaoComFilme.status, 201);
+    const { publicacao: pubComFilme } = await criacaoComFilme.json();
+    assert.deepEqual(pubComFilme.filmeMencionado, {
+      tmdbId: 157336,
+      titulo: "Interestelar",
+      poster: "https://image.tmdb.org/t/p/w500/interestelar.jpg",
+    });
   } finally {
     await new Promise<void>((resolve, reject) => server.close(erro => erro ? reject(erro) : resolve()));
     db.close();

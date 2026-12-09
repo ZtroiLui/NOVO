@@ -1,11 +1,12 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import type {
-  NovaSessaoPresencialInput,
-  NovoTicketInput,
-  ParticipanteTicket,
-  SessaoPresencial,
-  Ticket,
-  TicketRepository,
+import {
+  lerSeloTicket,
+  type NovaSessaoPresencialInput,
+  type NovoTicketInput,
+  type ParticipanteTicket,
+  type SessaoPresencial,
+  type Ticket,
+  type TicketRepository,
 } from "../../domain/ticket.ts";
 
 const includeFilme = {
@@ -32,6 +33,7 @@ function converterTicket(row: TicketRow): Ticket {
     votacaoId: row.votacaoId,
     filme: row.filme,
     codigoTicket: row.codigoTicket,
+    selo: lerSeloTicket(row.selo),
     obtidoEm: row.obtidoEm,
   };
 }
@@ -57,6 +59,7 @@ export function criarPrismaTicketRepository(
           votacaoId: dados.votacaoId,
           tmdbId: dados.tmdbId,
           codigoTicket: dados.codigoTicket,
+          selo: dados.selo,
           obtidoEm: dados.obtidoEm,
         },
         include: includeFilme,

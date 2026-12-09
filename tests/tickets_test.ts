@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { criarApp } from "../api/_app.ts";
+import { calcularSeloTicket } from "../domain/ticket.ts";
 import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
+import { criarJornalRepository } from "../infra/sqlite/jornalRepository.ts";
 import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
 import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
 import { criarTicketRepository } from "../infra/sqlite/ticketRepository.ts";
@@ -325,6 +327,7 @@ Deno.test("API Tickets: endpoints de resgate, presença e listagem no perfil", a
     const { ticket } = await resResgate.json();
     assert.equal(ticket.filme.titulo, "A Origem");
     assert.equal(ticket.votacaoId, votacao.id);
+    assert.equal(ticket.selo, "CURADOR");
 
     // Listagem pública dos tickets na página do usuário
     const resLista = await fetch(`${base}/tickets/usuario/${membro.id}`);
@@ -332,11 +335,180 @@ Deno.test("API Tickets: endpoints de resgate, presença e listagem no perfil", a
     const { tickets } = await resLista.json();
     assert.equal(tickets.length, 1);
     assert.equal(tickets[0].codigoTicket, ticket.codigoTicket);
+    assert.equal(tickets[0].selo, "CURADOR");
     assert.equal("email" in tickets[0], false);
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((erro) => (erro ? reject(erro) : resolve()))
     );
+    db.close();
+  }
+});
+
+Deno.test("Selos de Ticket: regra pura de prioridade e integração com Jornal", async () => {
+  // 1. Valida todos os 6 selos e a prioridade na função pura do domínio
+  assert.equal(
+    calcularSeloTicket({
+      indicouVencedor: true,
+      votouNoVencedor: true,
+      totalTicketsAnteriores: 5,
+      mencionouFilmeNoJornal: true,
+      totalPublicacoesJornal: 10,
+    }),
+    "CURADOR",
+  );
+  assert.equal(
+    calcularSeloTicket({
+      indicouVencedor: false,
+      votouNoVencedor: true,
+      totalTicketsAnteriores: 5,
+      mencionouFilmeNoJornal: true,
+      totalPublicacoesJornal: 1,
+    }),
+    "CRITICO",
+  );
+  assert.equal(
+    calcularSeloTicket({
+      indicouVencedor: false,
+      votouNoVencedor: false,
+      totalTicketsAnteriores: 2,
+      mencionouFilmeNoJornal: false,
+      totalPublicacoesJornal: 0,
+    }),
+    "MARATONISTA",
+  );
+  assert.equal(
+    calcularSeloTicket({
+      indicouVencedor: false,
+      votouNoVencedor: true,
+      totalTicketsAnteriores: 1,
+      mencionouFilmeNoJornal: false,
+      totalPublicacoesJornal: 0,
+    }),
+    "PROFETA",
+  );
+  assert.equal(
+    calcularSeloTicket({
+      indicouVencedor: false,
+      votouNoVencedor: false,
+      totalTicketsAnteriores: 0,
+      mencionouFilmeNoJornal: false,
+      totalPublicacoesJornal: 0,
+    }),
+    "ESTREANTE",
+  );
+  assert.equal(
+    calcularSeloTicket({
+      indicouVencedor: false,
+      votouNoVencedor: false,
+      totalTicketsAnteriores: 1,
+      mencionouFilmeNoJornal: false,
+      totalPublicacoesJornal: 0,
+    }),
+    "PLATEIA",
+  );
+
+  // 2. Integração real com Jornal: usuário que mencionou o filme recebe selo CRITICO
+  const db = abrirBancoSqlite(":memory:");
+  try {
+    const usuarioRepo = criarUsuarioRepository(db);
+    const sessaoRepo = criarSessaoRepository(db);
+    const portfolioRepo = criarPortfolioRepository(db);
+    const votacaoRepo = criarVotacaoRepository(db);
+    const ticketRepo = criarTicketRepository(db);
+    const jornalRepo = criarJornalRepository(db);
+
+    const authService = criarAuthService({ usuarioRepo, sessaoRepo });
+    const portfolioService = criarPortfolioService({
+      authService,
+      portfolioRepo,
+    });
+    const votacaoService = criarVotacaoService({
+      authService,
+      portfolioRepo,
+      votacaoRepo,
+    });
+    const ticketService = criarTicketService({
+      authService,
+      usuarioRepo,
+      votacaoRepo,
+      ticketRepo,
+      jornalRepo,
+    });
+
+    await authService.garantirOrganizadorInicial({
+      nome: "Organizador",
+      email: "org@unifesp.br",
+      senha: "senha123",
+    });
+    const critico = await authService.cadastrarMembro({
+      nome: "Lucas Crítico",
+      email: "lucas@unifesp.br",
+      senha: "senha123",
+    });
+    const estreante = await authService.cadastrarMembro({
+      nome: "Sofia Estreante",
+      email: "sofia@unifesp.br",
+      senha: "senha123",
+    });
+
+    const { token: tokenOrg } = await authService.login({
+      email: "org@unifesp.br",
+      senha: "senha123",
+    });
+    const { token: tokenLucas } = await authService.login({
+      email: critico.email,
+      senha: "senha123",
+    });
+    const { token: tokenSofia } = await authService.login({
+      email: estreante.email,
+      senha: "senha123",
+    });
+
+    await portfolioService.adicionarFilme(tokenOrg, {
+      id: 157336,
+      title: "Interestelar",
+      poster_path: null,
+      overview: "Ficção científica.",
+      release_date: "2014-11-05",
+      director: "Christopher Nolan",
+    });
+
+    const votacao = await votacaoService.criarVotacao(tokenOrg, 3);
+    assert.ok(votacao.id !== null);
+    await votacaoService.indicarFilme(tokenOrg, 157336);
+    await votacaoService.encerrarIndicacoes(tokenOrg, () => 0);
+    await votacaoService.votar(tokenOrg, 157336, "Clássico moderno.");
+    await votacaoService.encerrarVotacao(tokenOrg);
+
+    // Lucas menciona o filme no Jornal antes de resgatar o ticket
+    await jornalRepo.criar({
+      autorId: critico.id,
+      texto: "Análise de Interestelar!",
+      paiId: null,
+      criadaEm: new Date(),
+      imagens: [],
+      filmeMencionado: {
+        tmdbId: 157336,
+        titulo: "Interestelar",
+        poster: null,
+      },
+    });
+
+    await ticketService.abrirSessaoPresencial(tokenOrg, votacao.id, "INTER26");
+
+    const ticketLucas = await ticketService.resgatarTicketPorCodigo(
+      tokenLucas,
+      "INTER26",
+    );
+    assert.equal(ticketLucas.selo, "CRITICO");
+
+    const ticketSofia = await ticketService.resgatarTicketPorCodigo(
+      tokenSofia,
+      "INTER26",
+    );
+    assert.equal(ticketSofia.selo, "ESTREANTE");
+  } finally {
     db.close();
   }
 });

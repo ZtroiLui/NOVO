@@ -160,6 +160,10 @@ Deno.test("API REST Express: fluxo completo de auth, portfólio, votação e COR
       body: JSON.stringify({ tmdbId: 598 }),
     });
     assert.equal(resIndicar.status, 201);
+    const corpoIndicar = await resIndicar.json();
+    assert.deepEqual(corpoIndicar.votacao.usuariosQueIndicaram, [
+      loginMembro.usuario.id,
+    ]);
 
     const resSortear = await fetch(`${baseUrl}/votacao/sortear`, {
       method: "POST",
@@ -190,6 +194,61 @@ Deno.test("API REST Express: fluxo completo de auth, portfólio, votação e COR
     const corpoEncerrar = await resEncerrar.json();
     assert.equal(corpoEncerrar.vencedor.id, 598);
     assert.equal(corpoEncerrar.votacao.status, "ENCERRADA");
+
+    // 6. Atualização de nome e foto de perfil via HTTP
+    const jpegMinimo = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==";
+
+    const resFotoInvalida = await fetch(`${baseUrl}/usuarios/perfil`, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${loginMembro.token}`,
+      },
+      body: JSON.stringify({ fotoPerfil: "data:image/png;base64,AAAA" }),
+    });
+    assert.equal(resFotoInvalida.status, 400);
+
+    const resAtualizarPerfil = await fetch(`${baseUrl}/usuarios/perfil`, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${loginMembro.token}`,
+      },
+      body: JSON.stringify({
+        nome: "Marina Silva",
+        fotoPerfil: jpegMinimo,
+      }),
+    });
+    assert.equal(resAtualizarPerfil.status, 200);
+    const corpoPerfil = await resAtualizarPerfil.json();
+    assert.equal(corpoPerfil.usuario.nome, "Marina Silva");
+    assert.ok(corpoPerfil.usuario.fotoPerfilAtualizadaEm);
+
+    const resFoto = await fetch(
+      `${baseUrl}/usuarios/${loginMembro.usuario.id}/foto`,
+    );
+    assert.equal(resFoto.status, 200);
+    assert.equal(resFoto.headers.get("content-type"), "image/jpeg");
+    const bytesFoto = new Uint8Array(await resFoto.arrayBuffer());
+    assert.equal(bytesFoto[0], 0xff);
+    assert.equal(bytesFoto[1], 0xd8);
+
+    const resRemoverFoto = await fetch(`${baseUrl}/usuarios/perfil`, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${loginMembro.token}`,
+      },
+      body: JSON.stringify({ fotoPerfil: null }),
+    });
+    assert.equal(resRemoverFoto.status, 200);
+    const corpoSemFoto = await resRemoverFoto.json();
+    assert.equal(corpoSemFoto.usuario.fotoPerfilAtualizadaEm, null);
+
+    const resFotoRemovida = await fetch(
+      `${baseUrl}/usuarios/${loginMembro.usuario.id}/foto`,
+    );
+    assert.equal(resFotoRemovida.status, 404);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     db.close();

@@ -1,5 +1,6 @@
 import { Clapperboard, LogOut, Newspaper, Shield, UserRound, Vote } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { AvatarUsuario } from "@/components/AvatarUsuario";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
@@ -83,6 +84,12 @@ export function Navbar() {
           {usuario ? (
             <>
               <div className="hidden sm:flex items-center gap-2">
+                <AvatarUsuario
+                  userId={usuario.id}
+                  nome={usuario.nome}
+                  fotoAtualizadaEm={usuario.fotoPerfilAtualizadaEm}
+                  tamanho="sm"
+                />
                 <span className="text-sm font-heading">{usuario.nome}</span>
                 <Badge
                   variant={

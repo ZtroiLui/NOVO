@@ -8,6 +8,7 @@ export interface Usuario {
   email: string;
   papel: PapelUsuario;
   criadoEm: string;
+  fotoPerfilAtualizadaEm?: string | null;
 }
 
 export interface TmdbMovie {
@@ -48,6 +49,7 @@ export interface VotacaoDTO {
   nSelecionados: number;
   aberta: boolean;
   indicados: TmdbMovie[];
+  usuariosQueIndicaram: number[];
   selecionados: TmdbMovie[];
   votos: VotoDTO[];
   vencedor: TmdbMovie | null;
@@ -57,10 +59,17 @@ export interface AutorJornalDTO {
   id: number;
   nome: string;
   papel: PapelUsuario;
+  fotoPerfilAtualizadaEm?: string | null;
 }
 
 export interface PerfilJornalDTO extends AutorJornalDTO {
   criadoEm: string;
+}
+
+export interface FilmeMencionadoJornalDTO {
+  tmdbId: number;
+  titulo: string;
+  poster: string | null;
 }
 
 export interface PublicacaoJornalDTO {
@@ -71,6 +80,7 @@ export interface PublicacaoJornalDTO {
   criadaEm: string;
   quantidadeImagens: number;
   quantidadeRespostas: number;
+  filmeMencionado: FilmeMencionadoJornalDTO | null;
 }
 
 export interface PaginaJornalDTO {
@@ -89,6 +99,7 @@ export interface PerfilComJornalDTO extends PaginaJornalDTO {
 export interface NovaPublicacaoDTO {
   texto: string;
   imagens: string[];
+  filmeMencionado?: FilmeMencionadoJornalDTO | null;
 }
 
 export interface FilmeTicketDTO {
@@ -99,12 +110,21 @@ export interface FilmeTicketDTO {
   dataLancamento: string | null;
 }
 
+export type SeloTicket =
+  | "CURADOR"
+  | "CRITICO"
+  | "MARATONISTA"
+  | "PROFETA"
+  | "ESTREANTE"
+  | "PLATEIA";
+
 export interface TicketDTO {
   id: number;
   userId: number;
   votacaoId: number;
   filme: FilmeTicketDTO;
   codigoTicket: string;
+  selo: SeloTicket;
   obtidoEm: string;
 }
 
@@ -130,6 +150,15 @@ function queryJornal(antes?: number) {
 
 export function urlImagemJornal(id: number, ordem: number) {
   return `${API_BASE}/jornal/${id}/imagens/${ordem}`;
+}
+
+export function urlFotoPerfil(
+  userId: number,
+  atualizadaEm?: string | null,
+): string | null {
+  if (!atualizadaEm) return null;
+  const versao = new Date(atualizadaEm).getTime();
+  return `${API_BASE}/usuarios/${userId}/foto?v=${Number.isNaN(versao) ? "1" : versao}`;
 }
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "/api";
@@ -229,6 +258,13 @@ export const api = {
     return requisitar<{ usuario: Usuario }>("/usuarios/promover", {
       method: "POST",
       body: JSON.stringify({ email }),
+    });
+  },
+
+  atualizarPerfil(dados: { nome?: string; fotoPerfil?: string | null }) {
+    return requisitar<{ usuario: Usuario }>("/usuarios/perfil", {
+      method: "PUT",
+      body: JSON.stringify(dados),
     });
   },
 

@@ -39,6 +39,7 @@ const ticketService = criarTicketService({
   usuarioRepo,
   votacaoRepo,
   ticketRepo,
+  jornalRepo,
 });
 
 let adminInicialPromise: Promise<void> | null = null;

@@ -20,9 +20,17 @@ function token(req: Request): string {
   return header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
 }
 
-function entrada(req: Request): { texto?: unknown; imagens?: unknown } {
-  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) throw new ErroJornal(400, "Envie um objeto JSON.");
-  return { texto: req.body.texto, imagens: req.body.imagens };
+function entrada(
+  req: Request,
+): { texto?: unknown; imagens?: unknown; filmeMencionado?: unknown } {
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+    throw new ErroJornal(400, "Envie um objeto JSON.");
+  }
+  return {
+    texto: req.body.texto,
+    imagens: req.body.imagens,
+    filmeMencionado: req.body.filmeMencionado,
+  };
 }
 
 function rota(fn: (req: Request, res: Response) => Promise<void>) {

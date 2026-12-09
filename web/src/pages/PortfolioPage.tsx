@@ -53,10 +53,35 @@ export function PortfolioPage() {
     carregarDados();
   }, [carregarDados]);
 
-  const podeIndicarAgora =
+  const emFaseIndicacao =
     Boolean(usuario) && votacaoAtual?.status === "INDICACAO";
+  const usuarioJaIndicou = Boolean(
+    usuario &&
+      votacaoAtual?.usuariosQueIndicaram?.includes(usuario.id),
+  );
+  const filmesJaIndicados = React.useMemo(
+    () => new Set(votacaoAtual?.indicados.map((f) => f.id) ?? []),
+    [votacaoAtual],
+  );
+
+  function obterEstadoIndicacao(tmdbId: number) {
+    if (usuarioJaIndicou) {
+      return { desabilitado: true, texto: "Indicação registrada" };
+    }
+    if (filmesJaIndicados.has(tmdbId)) {
+      return { desabilitado: true, texto: "Já indicado" };
+    }
+    if (indicandoId === tmdbId) {
+      return { desabilitado: true, texto: "Indicando..." };
+    }
+    return {
+      desabilitado: indicandoId !== null,
+      texto: "Indicar filme",
+    };
+  }
 
   async function handleIndicar(filme: FilmePortfolio) {
+    if (usuarioJaIndicou || indicandoId !== null) return;
     setErro(null);
     setSucesso(null);
     setIndicandoId(filme.tmdbId);
@@ -109,6 +134,17 @@ export function PortfolioPage() {
         </Alert>
       )}
 
+      {emFaseIndicacao && usuarioJaIndicou && !sucesso && (
+        <Alert variant="warm">
+          <CheckCircle2 />
+          <AlertTitle>Você já indicou nesta semana</AlertTitle>
+          <AlertDescription>
+            Cada participante pode indicar apenas 1 filme por votação. Aguarde o
+            sorteio das opções para votar!
+          </AlertDescription>
+        </Alert>
+      )}
+
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <Tabs
           value={filtro}
@@ -152,28 +188,34 @@ export function PortfolioPage() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {filmesFiltrados.map((filme) => (
-            <FilmeCard
-              key={filme.tmdbId}
-              filme={filme}
-              onVerDetalhes={setFilmeSelecionado}
-              acao={
-                podeIndicarAgora && filme.status === "DISPONIVEL" ? (
-                  <Button
-                    size="sm"
-                    className="w-full"
-                    disabled={indicandoId === filme.tmdbId}
-                    onClick={() => handleIndicar(filme)}
-                  >
-                    <Sparkles />
-                    {indicandoId === filme.tmdbId
-                      ? "Indicando..."
-                      : "Indicar filme"}
-                  </Button>
-                ) : undefined
-              }
-            />
-          ))}
+          {filmesFiltrados.map((filme) => {
+            const estadoIndicacao = obterEstadoIndicacao(filme.tmdbId);
+            return (
+              <FilmeCard
+                key={filme.tmdbId}
+                filme={filme}
+                onVerDetalhes={setFilmeSelecionado}
+                acao={
+                  emFaseIndicacao && filme.status === "DISPONIVEL" ? (
+                    <Button
+                      size="sm"
+                      variant={
+                        estadoIndicacao.desabilitado && indicandoId !== filme.tmdbId
+                          ? "neutral"
+                          : "default"
+                      }
+                      className="w-full"
+                      disabled={estadoIndicacao.desabilitado}
+                      onClick={() => handleIndicar(filme)}
+                    >
+                      <Sparkles />
+                      {estadoIndicacao.texto}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            );
+          })}
         </div>
       )}
 
@@ -181,9 +223,16 @@ export function PortfolioPage() {
         filme={filmeSelecionado}
         aberto={filmeSelecionado !== null}
         onFechar={() => setFilmeSelecionado(null)}
-        podeIndicar={podeIndicarAgora}
-        indicando={
-          filmeSelecionado !== null && indicandoId === filmeSelecionado.tmdbId
+        podeIndicar={emFaseIndicacao}
+        indicacaoDesabilitada={
+          filmeSelecionado !== null
+            ? obterEstadoIndicacao(filmeSelecionado.tmdbId).desabilitado
+            : false
+        }
+        textoBotaoIndicar={
+          filmeSelecionado !== null
+            ? obterEstadoIndicacao(filmeSelecionado.tmdbId).texto
+            : undefined
         }
         onIndicar={handleIndicar}
       />
