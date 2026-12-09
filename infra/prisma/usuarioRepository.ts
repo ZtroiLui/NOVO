@@ -5,18 +5,7 @@ import type {
   UsuarioComCredenciais,
   UsuarioRepository,
 } from "../../domain/repositorios.ts";
-import {
-  criarUsuarioPorPapel,
-  type PapelUsuario,
-  type Usuario,
-} from "../../domain/usuario.ts";
-
-function lerPapel(valor: string): PapelUsuario {
-  if (valor === "membro" || valor === "organizador") {
-    return valor;
-  }
-  throw new Error(`Papel de usuário inválido no banco: ${valor}`);
-}
+import { type PapelUsuario, Usuario } from "../../domain/usuario.ts";
 
 const SELECT_USUARIO = {
   id: true,
@@ -27,132 +16,108 @@ const SELECT_USUARIO = {
   fotoPerfilAtualizadaEm: true,
 } as const;
 
-export function criarPrismaUsuarioRepository(
-  prisma: PrismaClient,
-): UsuarioRepository {
-  return {
-    async criar(dados: NovoUsuarioInput): Promise<Usuario> {
-      const row = await prisma.usuario.create({
-        data: {
-          nome: dados.nome,
-          email: dados.email,
-          senhaHash: dados.senhaHash,
-          papel: dados.papel,
-          criadoEm: dados.criadoEm,
-        },
-        select: SELECT_USUARIO,
-      });
-      return criarUsuarioPorPapel(
-        {
-          id: row.id,
-          nome: row.nome,
-          email: row.email,
-          criadoEm: row.criadoEm,
-          fotoPerfilAtualizadaEm: row.fotoPerfilAtualizadaEm,
-        },
-        lerPapel(row.papel),
-      );
-    },
+/** Repositório Prisma de usuários. */
+export class PrismaUsuarioRepository implements UsuarioRepository {
+  private readonly prisma: PrismaClient;
 
-    async buscarPorEmail(email: string): Promise<UsuarioComCredenciais | null> {
-      const row = await prisma.usuario.findUnique({
-        where: { email },
-        select: { ...SELECT_USUARIO, senhaHash: true },
-      });
-      if (!row) return null;
-      return {
-        usuario: criarUsuarioPorPapel(
-          {
-            id: row.id,
-            nome: row.nome,
-            email: row.email,
-            criadoEm: row.criadoEm,
-            fotoPerfilAtualizadaEm: row.fotoPerfilAtualizadaEm,
-          },
-          lerPapel(row.papel),
-        ),
-        senhaHash: row.senhaHash,
-      };
-    },
+  constructor(prisma: PrismaClient) {
+    this.prisma = prisma;
+  }
 
-    async buscarPorId(id: number): Promise<Usuario | null> {
-      const row = await prisma.usuario.findUnique({
-        where: { id },
-        select: SELECT_USUARIO,
-      });
-      if (!row) return null;
-      return criarUsuarioPorPapel(
-        {
-          id: row.id,
-          nome: row.nome,
-          email: row.email,
-          criadoEm: row.criadoEm,
-          fotoPerfilAtualizadaEm: row.fotoPerfilAtualizadaEm,
-        },
-        lerPapel(row.papel),
-      );
-    },
+  private rowParaUsuario(row: {
+    id: number;
+    nome: string;
+    email: string;
+    papel: string;
+    criadoEm: Date;
+    fotoPerfilAtualizadaEm: Date | null;
+  }): Usuario {
+    return new Usuario({
+      id: row.id,
+      nome: row.nome,
+      email: row.email,
+      papel: Usuario.lerPapel(row.papel),
+      criadoEm: row.criadoEm,
+      fotoPerfilAtualizadaEm: row.fotoPerfilAtualizadaEm,
+    });
+  }
 
-    async atualizarPapel(id: number, papel: PapelUsuario): Promise<Usuario> {
-      const row = await prisma.usuario.update({
-        where: { id },
-        data: { papel },
-        select: SELECT_USUARIO,
-      });
-      return criarUsuarioPorPapel(
-        {
-          id: row.id,
-          nome: row.nome,
-          email: row.email,
-          criadoEm: row.criadoEm,
-          fotoPerfilAtualizadaEm: row.fotoPerfilAtualizadaEm,
-        },
-        lerPapel(row.papel),
-      );
-    },
+  async criar(dados: NovoUsuarioInput): Promise<Usuario> {
+    const row = await this.prisma.usuario.create({
+      data: {
+        nome: dados.nome,
+        email: dados.email,
+        senhaHash: dados.senhaHash,
+        papel: dados.papel,
+        criadoEm: dados.criadoEm,
+      },
+      select: SELECT_USUARIO,
+    });
+    return this.rowParaUsuario(row);
+  }
 
-    async atualizarPerfil(
-      id: number,
-      dados: AtualizarPerfilInput,
-    ): Promise<Usuario> {
-      const data: {
-        nome?: string;
-        fotoPerfil?: Uint8Array | null;
-        fotoPerfilAtualizadaEm?: Date | null;
-      } = {};
-      if (dados.nome !== undefined) {
-        data.nome = dados.nome;
-      }
-      if (dados.fotoPerfil !== undefined) {
-        data.fotoPerfil = dados.fotoPerfil
-          ? new Uint8Array(dados.fotoPerfil)
-          : null;
-        data.fotoPerfilAtualizadaEm = dados.fotoPerfilAtualizadaEm ?? null;
-      }
+  async buscarPorEmail(email: string): Promise<UsuarioComCredenciais | null> {
+    const row = await this.prisma.usuario.findUnique({
+      where: { email },
+      select: { ...SELECT_USUARIO, senhaHash: true },
+    });
+    if (!row) return null;
+    return {
+      usuario: this.rowParaUsuario(row),
+      senhaHash: row.senhaHash,
+    };
+  }
 
-      const row = await prisma.usuario.update({
-        where: { id },
-        data,
-        select: SELECT_USUARIO,
-      });
-      return criarUsuarioPorPapel(
-        {
-          id: row.id,
-          nome: row.nome,
-          email: row.email,
-          criadoEm: row.criadoEm,
-          fotoPerfilAtualizadaEm: row.fotoPerfilAtualizadaEm,
-        },
-        lerPapel(row.papel),
-      );
-    },
+  async buscarPorId(id: number): Promise<Usuario | null> {
+    const row = await this.prisma.usuario.findUnique({
+      where: { id },
+      select: SELECT_USUARIO,
+    });
+    if (!row) return null;
+    return this.rowParaUsuario(row);
+  }
 
-    async buscarFotoPerfil(id: number): Promise<Uint8Array | null> {
-      const row = await prisma.usuario.findUnique({
-        where: { id },
-        select: { fotoPerfil: true },
-      });
-      return row?.fotoPerfil ?? null;
-    },
-  };
+  async atualizarPapel(id: number, papel: PapelUsuario): Promise<Usuario> {
+    const row = await this.prisma.usuario.update({
+      where: { id },
+      data: { papel },
+      select: SELECT_USUARIO,
+    });
+    return this.rowParaUsuario(row);
+  }
+
+  async atualizarPerfil(
+    id: number,
+    dados: AtualizarPerfilInput,
+  ): Promise<Usuario> {
+    const data: {
+      nome?: string;
+      fotoPerfil?: Uint8Array | null;
+      fotoPerfilAtualizadaEm?: Date | null;
+    } = {};
+    if (dados.nome !== undefined) {
+      data.nome = dados.nome;
+    }
+    if (dados.fotoPerfil !== undefined) {
+      data.fotoPerfil = dados.fotoPerfil
+        ? new Uint8Array(dados.fotoPerfil)
+        : null;
+      data.fotoPerfilAtualizadaEm = dados.fotoPerfilAtualizadaEm ?? null;
+    }
+
+    const row = await this.prisma.usuario.update({
+      where: { id },
+      data,
+      select: SELECT_USUARIO,
+    });
+    return this.rowParaUsuario(row);
+  }
+
+  async buscarFotoPerfil(id: number): Promise<Uint8Array | null> {
+    const row = await this.prisma.usuario.findUnique({
+      where: { id },
+      select: { fotoPerfil: true },
+    });
+    return row?.fotoPerfil ?? null;
+  }
 }

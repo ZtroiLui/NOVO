@@ -23,7 +23,6 @@
 ## Regras do Projeto
 - Manter domain/ puro, sem importar `main.ts`, `services/` ou `infra/`.
 - Evitar uso de `any`. Se utilizar, justifique.
-- Evitar herança de classes. Preferir composição, interfaces/tipos e funções.
 - Separação de papéis: cadastro público cria sempre `Membro`; apenas `Organizador` cria/encerra votações e promove membros.
 - Escopo de persistência atual: usuários, sessões, portfólio de filmes e `VotacaoSemanal` ficam persistidos no SQLite.
 - Responder sempre em português.

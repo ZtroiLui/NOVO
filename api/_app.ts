@@ -6,7 +6,6 @@ import type { NextFunction, Request, Response } from "express";
 import type { FilmeBusca, FilmeDetalhesTmdb } from "../domain/filme.ts";
 import type { StatusFilmePortfolio } from "../domain/portfolio.ts";
 import type { UsuarioRepository } from "../domain/repositorios.ts";
-import { ehOrganizador } from "../domain/usuario.ts";
 import type { VotacaoSemanal } from "../domain/votacaoSemanal.ts";
 import {
   buscarDetalhesFilmePorId,
@@ -322,7 +321,7 @@ export function criarApp(deps: AppDeps) {
         if (statusParam === "REMOVIDO") {
           const token = extrairBearerToken(req);
           const ator = await deps.authService.obterUsuarioAutenticado(token);
-          if (!ehOrganizador(ator)) {
+          if (!ator.ehOrganizador()) {
             res.status(403).json({
               erro: "Apenas organizadores podem listar filmes removidos",
             });
@@ -340,7 +339,7 @@ export function criarApp(deps: AppDeps) {
           if (token) {
             try {
               const ator = await deps.authService.obterUsuarioAutenticado(token);
-              podeVerRemovidos = ehOrganizador(ator);
+              podeVerRemovidos = ator.ehOrganizador();
             } catch {
               podeVerRemovidos = false;
             }
@@ -371,7 +370,7 @@ export function criarApp(deps: AppDeps) {
           return;
         }
         const ator = await deps.authService.obterUsuarioAutenticado(token);
-        if (!ehOrganizador(ator)) {
+        if (!ator.ehOrganizador()) {
           res.status(403).json({
             erro: "Apenas organizadores podem gerenciar o portfólio",
           });

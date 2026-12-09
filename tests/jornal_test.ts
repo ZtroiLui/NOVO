@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
-import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
-import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
-import { criarJornalRepository } from "../infra/sqlite/jornalRepository.ts";
-import { criarAuthService } from "../services/authService.ts";
-import { criarJornalService } from "../services/jornalService.ts";
+import { SqliteUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
+import { SqliteSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
+import { SqliteJornalRepository } from "../infra/sqlite/jornalRepository.ts";
+import { AuthService } from "../services/authService.ts";
+import { JornalService } from "../services/jornalService.ts";
 
 const JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAMDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD1eiiivz89k//Z";
 
 function preparar(db: ReturnType<typeof abrirBancoSqlite>) {
-  const usuarioRepo = criarUsuarioRepository(db);
-  const authService = criarAuthService({ usuarioRepo, sessaoRepo: criarSessaoRepository(db) });
-  return { authService, jornal: criarJornalService({ authService, usuarioRepo, jornalRepo: criarJornalRepository(db) }) };
+  const usuarioRepo = new SqliteUsuarioRepository(db);
+  const authService = new AuthService({ usuarioRepo, sessaoRepo: new SqliteSessaoRepository(db) });
+  return { authService, jornal: new JornalService({ authService, usuarioRepo, jornalRepo: new SqliteJornalRepository(db) }) };
 }
 
 Deno.test("Jornal: publicação, fotos, respostas, perfis, paginação e persistência", async () => {

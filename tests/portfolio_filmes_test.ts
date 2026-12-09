@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import type { FilmeDetalhesTmdb } from "../domain/filme.ts";
 import { abrirBancoSqlite } from "../infra/sqlite/database.ts";
-import { criarPortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
-import { criarSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
-import { criarUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
-import { criarVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
-import { criarAuthService } from "../services/authService.ts";
-import { criarPortfolioService } from "../services/portfolioService.ts";
-import { criarVotacaoService } from "../services/votacaoService.ts";
+import { SqlitePortfolioRepository } from "../infra/sqlite/portfolioRepository.ts";
+import { SqliteSessaoRepository } from "../infra/sqlite/sessaoRepository.ts";
+import { SqliteUsuarioRepository } from "../infra/sqlite/usuarioRepository.ts";
+import { SqliteVotacaoRepository } from "../infra/sqlite/votacaoRepository.ts";
+import { AuthService } from "../services/authService.ts";
+import { PortfolioService } from "../services/portfolioService.ts";
+import { VotacaoService } from "../services/votacaoService.ts";
 
 const FILME_CIDADE_DE_DEUS: FilmeDetalhesTmdb = {
   id: 598,
@@ -29,17 +29,17 @@ const FILME_CENTRAL: FilmeDetalhesTmdb = {
 
 async function criarCenario() {
   const db = abrirBancoSqlite(":memory:");
-  const usuarioRepo = criarUsuarioRepository(db);
-  const sessaoRepo = criarSessaoRepository(db);
-  const portfolioRepo = criarPortfolioRepository(db);
-  const votacaoRepo = criarVotacaoRepository(db);
+  const usuarioRepo = new SqliteUsuarioRepository(db);
+  const sessaoRepo = new SqliteSessaoRepository(db);
+  const portfolioRepo = new SqlitePortfolioRepository(db);
+  const votacaoRepo = new SqliteVotacaoRepository(db);
 
-  const authService = criarAuthService({ usuarioRepo, sessaoRepo });
-  const portfolioService = criarPortfolioService({
+  const authService = new AuthService({ usuarioRepo, sessaoRepo });
+  const portfolioService = new PortfolioService({
     authService,
     portfolioRepo,
   });
-  const votacaoService = criarVotacaoService({
+  const votacaoService = new VotacaoService({
     authService,
     portfolioRepo,
     votacaoRepo,
@@ -183,13 +183,13 @@ Deno.test("Portfólio: persiste filmes no SQLite entre reinícios", async () => 
   try {
     {
       const db1 = abrirBancoSqlite(tempFile);
-      const auth1 = criarAuthService({
-        usuarioRepo: criarUsuarioRepository(db1),
-        sessaoRepo: criarSessaoRepository(db1),
+      const auth1 = new AuthService({
+        usuarioRepo: new SqliteUsuarioRepository(db1),
+        sessaoRepo: new SqliteSessaoRepository(db1),
       });
-      const portfolio1 = criarPortfolioService({
+      const portfolio1 = new PortfolioService({
         authService: auth1,
-        portfolioRepo: criarPortfolioRepository(db1),
+        portfolioRepo: new SqlitePortfolioRepository(db1),
       });
 
       await auth1.garantirOrganizadorInicial({
@@ -208,7 +208,7 @@ Deno.test("Portfólio: persiste filmes no SQLite entre reinícios", async () => 
 
     {
       const db2 = abrirBancoSqlite(tempFile);
-      const portfolioRepo2 = criarPortfolioRepository(db2);
+      const portfolioRepo2 = new SqlitePortfolioRepository(db2);
       const filme = await portfolioRepo2.buscarPorTmdbId(FILME_CENTRAL.id);
       assert.ok(filme);
       assert.equal(filme.titulo, "Central do Brasil");

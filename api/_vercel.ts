@@ -2,39 +2,39 @@ import process from "node:process";
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
 import { prisma } from "../infra/prisma/client.ts";
-import { criarPrismaJornalRepository } from "../infra/prisma/jornalRepository.ts";
-import { criarPrismaPortfolioRepository } from "../infra/prisma/portfolioRepository.ts";
-import { criarPrismaSessaoRepository } from "../infra/prisma/sessaoRepository.ts";
-import { criarPrismaTicketRepository } from "../infra/prisma/ticketRepository.ts";
-import { criarPrismaUsuarioRepository } from "../infra/prisma/usuarioRepository.ts";
-import { criarPrismaVotacaoRepository } from "../infra/prisma/votacaoRepository.ts";
-import { criarAuthService } from "../services/authService.ts";
-import { criarJornalService } from "../services/jornalService.ts";
-import { criarPortfolioService } from "../services/portfolioService.ts";
-import { criarTicketService } from "../services/ticketService.ts";
-import { criarVotacaoService } from "../services/votacaoService.ts";
+import { PrismaJornalRepository } from "../infra/prisma/jornalRepository.ts";
+import { PrismaPortfolioRepository } from "../infra/prisma/portfolioRepository.ts";
+import { PrismaSessaoRepository } from "../infra/prisma/sessaoRepository.ts";
+import { PrismaTicketRepository } from "../infra/prisma/ticketRepository.ts";
+import { PrismaUsuarioRepository } from "../infra/prisma/usuarioRepository.ts";
+import { PrismaVotacaoRepository } from "../infra/prisma/votacaoRepository.ts";
+import { AuthService } from "../services/authService.ts";
+import { JornalService } from "../services/jornalService.ts";
+import { PortfolioService } from "../services/portfolioService.ts";
+import { TicketService } from "../services/ticketService.ts";
+import { VotacaoService } from "../services/votacaoService.ts";
 import { criarApp } from "./_app.ts";
 
-const usuarioRepo = criarPrismaUsuarioRepository(prisma);
-const sessaoRepo = criarPrismaSessaoRepository(prisma);
-const portfolioRepo = criarPrismaPortfolioRepository(prisma);
-const votacaoRepo = criarPrismaVotacaoRepository(prisma);
-const jornalRepo = criarPrismaJornalRepository(prisma);
-const ticketRepo = criarPrismaTicketRepository(prisma);
+const usuarioRepo = new PrismaUsuarioRepository(prisma);
+const sessaoRepo = new PrismaSessaoRepository(prisma);
+const portfolioRepo = new PrismaPortfolioRepository(prisma);
+const votacaoRepo = new PrismaVotacaoRepository(prisma);
+const jornalRepo = new PrismaJornalRepository(prisma);
+const ticketRepo = new PrismaTicketRepository(prisma);
 
-const authService = criarAuthService({ usuarioRepo, sessaoRepo });
-const portfolioService = criarPortfolioService({ authService, portfolioRepo });
-const votacaoService = criarVotacaoService({
+const authService = new AuthService({ usuarioRepo, sessaoRepo });
+const portfolioService = new PortfolioService({ authService, portfolioRepo });
+const votacaoService = new VotacaoService({
   authService,
   portfolioRepo,
   votacaoRepo,
 });
-const jornalService = criarJornalService({
+const jornalService = new JornalService({
   authService,
   usuarioRepo,
   jornalRepo,
 });
-const ticketService = criarTicketService({
+const ticketService = new TicketService({
   authService,
   usuarioRepo,
   votacaoRepo,
